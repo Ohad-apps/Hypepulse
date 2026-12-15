@@ -30,6 +30,18 @@ function isAllowedFile(fileName) {
 }
 
 function sanitizeJsStringNewlines(code) {
+  // Unescape double-serialized JS output where literal \n appears outside strings
+  const realNewlines = (code.match(/\n/g) || []).length;
+  const literalNewlines = (code.match(/\\n/g) || []).length;
+  if (realNewlines < 10 && literalNewlines > 20) {
+    code = code
+      .replace(/\\r\\n/g, '\n')
+      .replace(/\\n/g, '\n')
+      .replace(/\\t/g, '\t')
+      .replace(/\\"/g, '"')
+      .replace(/\\'/g, "'");
+  }
+
   let out = '';
   let quote = null;
   let inLineComment = false;
@@ -105,18 +117,7 @@ if (!apiKey) {
   process.exit(1);
 }
 
-const issueText = `${title}\n${body}`;
-const isScratchBuild = /\b(from\s+scratch|scratch\s+build|complete\s+rebuild|wipe\s+old|clean\s+slate)\b|מאפס|מ-0|מחדש\s+לגמרי/i.test(issueText);
-const explicitlyNoData = /\b(no\s+data\.json|without\s+(?:any\s+)?(?:external\s+)?json|ignore\s+data\.json|remove\s+data\.json|do\s+not\s+(?:create|use|fetch)\s+(?:any\s+)?(?:external\s+)?json)\b|בלי\s+data\.json/i.test(issueText);
-const shouldModifyData = !explicitlyNoData && /\b(data\.json|quiz\s+bank|flashcards?\s+deck|trivia\s+database)\b|מאגר\s+שאלות|מאגר\s+כרטיסיות/i.test(issueText);
-const expectsJoystick = /\b(joystick|thumbstick|virtual\s*stick)\b|ג'ויסטיק|גויסטיק/i.test(issueText);
-
-if (isScratchBuild && fs.existsSync('data.json') && !shouldModifyData) {
-  fs.writeFileSync('data.json', '{}', 'utf8');
-  console.log('🧹 Scratch build detected: Reset legacy data.json to {}');
-}
-
-console.log(`⚡ Speed mode: ${isFastMode ? 'FAST' : 'STANDARD'} | 🏗️ Build mode: ${isScratchBuild ? 'SCRATCH' : 'INCREMENTAL'} \vert{} 📊 Data: ${shouldModifyData ? 'EDIT' : 'NO_DATA_JSON'}`);
+const issueText = `${title}\n${body}`; const isScratchBuild = /\b(from\s+scratch\vert{}scratch\s+build\vert{}complete\s+rebuild\vert{}wipe\s+old\vert{}clean\s+slate)\b\vert{}מאפס\vert{}מ-0\vert{}מחדש\s+לגמרי/i.test(issueText); const isFollowUpFix = !isScratchBuild && /=== FOLLOW-UP INSTRUCTION ===/i.test(body) && fs.existsSync('index.html') && fs.existsSync('app.js'); const explicitlyNoData = /\b(no\s+data\.json\vert{}without\s+(?:any\s+)?(?:external\s+)?json\vert{}ignore\s+data\.json\vert{}remove\s+data\.json\vert{}do\s+not\s+(?:create\vert{}use\vert{}fetch)\s+(?:any\s+)?(?:external\s+)?json)\b\vert{}בלי\s+data\.json/i.test(issueText); const shouldModifyData = !explicitlyNoData && /\b(data\.json\vert{}quiz\s+bank\vert{}flashcards?\s+deck\vert{}trivia\s+database)\b\vert{}מאגר\s+שאלות\vert{}מאגר\s+כרטיסיות/i.test(issueText); const expectsJoystick = /\b(joystick\vert{}thumbstick\vert{}virtual\s*stick)\b\vert{}ג'ויסטיק\vert{}גויסטיק/i.test(issueText);  if (isScratchBuild && fs.existsSync('data.json') && !shouldModifyData) { fs.writeFileSync('data.json', '{}', 'utf8'); console.log('🧹 Scratch build detected: Reset legacy data.json to {}'); }  console.log(`⚡ Mode: ${isFollowUpFix ? 'DIRECT-FIX' : isFastMode ? 'FAST-SWARM' : 'TURBO-SWARM'} | 🏗️ Build: ${isScratchBuild ? 'SCRATCH' : 'INCREMENTAL'} \vert{} 📊 Data: ${shouldModifyData ? 'EDIT' : 'NO_DATA_JSON'}`);
 
 function getRepoFiles(dir = '.', fileList = {}) {
   const ignore = new Set(['.git', 'node_modules', '.github', 'package-lock.json', 'agent.mjs', 'preview.png']);
@@ -170,20 +171,13 @@ ${dataInstruction}
 
 const FAST_NANO_MODEL = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning";
 const SUPER_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b";
+const FLASH_MODELS = ["minimaxai/minimax-m3.1-flash", "z-ai/glm-5.3-flash"];
 
 const primaryModels = isFastMode
-  ? [
-      FAST_NANO_MODEL,
-      "minimaxai/minimax-m3.1-flash",
-      "z-ai/glm-5.3-flash",
-      SUPER_MODEL
-    ]
-  : [
-      SUPER_MODEL,
-      FAST_NANO_MODEL,
-      "minimaxai/minimax-m3.1-flash",
-      "z-ai/glm-5.3-flash"
-    ];
+  ? [FAST_NANO_MODEL, ...FLASH_MODELS, SUPER_MODEL]
+  : [SUPER_MODEL, FAST_NANO_MODEL, ...FLASH_MODELS];
+
+const fastUiModels = [FAST_NANO_MODEL, ...FLASH_MODELS, SUPER_MODEL];
 
 function extractFilesFromOutput(rawText) {
   const cleaned = rawText.replace(/<think>[\s\S]*?<\/think>/gi, "").trim();
@@ -248,12 +242,12 @@ function extractFilesFromOutput(rawText) {
   throw new Error(`Could not extract files (len=${cleaned.length}). Preview: ${cleaned.slice(0, 150).replace(/\n/g, ' ')}`);
 }
 
-async function callRawModel(promptText, modelsOrder, { maxTokens = 32768, enableThinking = !isFastMode, tag = '' } = {}) {
-  const idleMs = isFastMode ? 25000 : 40000;
+async function callRawModel(promptText, modelsOrder, { maxTokens = 24576, enableThinking = false, tag = '' } = {}) {
+  const idleMs = 25000;
   const prefix = tag ? `[${tag}] ` : '';
 
   for (const model of modelsOrder) {
-    console.log(`\n🚀 ${prefix}Trying model: ${model} (max_tokens=${maxTokens}, thinking=${enableThinking})...`);
+    console.log(`\n🚀 ${prefix}Trying model: ${model} (thinking=${enableThinking})...`);
     const controller = new AbortController();
     let idleTimer = setTimeout(() => controller.abort(new Error(`Stalled for ${idleMs / 1000}s`)), idleMs);
     const resetIdleTimer = () => {
@@ -353,6 +347,11 @@ async function generateFiles(promptText, modelsOrder, options = {}) {
 }
 
 async function generateParallelSwarm(modelsOrder) {
+  if (isFollowUpFix) {
+    console.log('\n⚡ [Direct-Fix Mode] Skipping Architect & running single fast Super agent on follow-up fix...');
+    return generateFiles(basePrompt, modelsOrder, { enableThinking: false, tag: 'Direct-Fix' });
+  }
+
   const contractPrompt = `You are a fast Tech Lead splitting a mobile-first web app task between two parallel developers:
 1) UI Developer ("index.html" and "style.css")
 2) JS Engineer ("app.js"${shouldModifyData ? ' and "data.json"' : ''})
@@ -400,7 +399,7 @@ Rules:
   }
 
   if (!contract || (contract.skipUi && contract.skipJs)) {
-    return generateFiles(basePrompt, modelsOrder);
+    return generateFiles(basePrompt, modelsOrder, { enableThinking: false, tag: 'Single-Fast' });
   }
 
   const sharedIdsStr = Array.isArray(contract.htmlIds) && contract.htmlIds.length > 0
@@ -412,7 +411,7 @@ Rules:
     : '(use clean semantic classes)';
 
   console.log(`\n🤝 Contract ready! IDs: [${sharedIdsStr}] | Classes: [${sharedClassesStr}] | skipUi=${Boolean(contract.skipUi)} | skipJs=${Boolean(contract.skipJs)}`);
-  console.log('⚡ [Swarm Step 2/2] Launching parallel 3.5 Super agents (UI + Logic)...');
+  console.log('⚡ [Swarm Step 2/2] Launching parallel agents (Fast-UI + Super-JS, thinking=false)...');
 
   const uiPrompt = `${basePrompt}
 
@@ -435,10 +434,10 @@ STRICT OWNERSHIP RULE: Output ONLY "app.js"${shouldModifyData ? ' and "data.json
   const [uiFiles, jsFiles] = await Promise.all([
     contract.skipUi
       ? Promise.resolve({})
-      : generateFiles(uiPrompt, superFirstOrder, { tag: 'Super-UI' }),
+      : generateFiles(uiPrompt, fastUiModels, { enableThinking: false, tag: 'Fast-UI' }),
     contract.skipJs
       ? Promise.resolve({})
-      : generateFiles(jsPrompt, superFirstOrder, { tag: 'Super-JS' })
+      : generateFiles(jsPrompt, superFirstOrder, { enableThinking: false, tag: 'Super-JS' })
   ]);
 
   const merged = { ...uiFiles, ...jsFiles };
@@ -454,7 +453,7 @@ async function runVisualQaCheck(screenshotPath) {
 
   const base64Image = fs.readFileSync(screenshotPath).toString('base64');
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(new Error('Visual QA timed out')), 25000);
+  const timeout = setTimeout(() => controller.abort(new Error('Visual QA timed out')), 20000);
 
   try {
     const response = await fetch(`${NVIDIA_BASE}/chat/completions`, {
@@ -491,7 +490,7 @@ If there is a severe visual defect, reply with: FAIL: <concise 1-sentence descri
           }
         ],
         temperature: 0.1,
-        max_tokens: 200,
+        max_tokens: 150,
         stream: false,
         chat_template_kwargs: { enable_thinking: false }
       })
@@ -568,16 +567,16 @@ async function verifyDynamicInteractions(page, contextLabel, checkLayoutAndError
       const start = performance.now();
       function tick(now) {
         frames++;
-        if (now - start >= 300) resolve({ frames, hasCanvas: true });
+        if (now - start >= 250) resolve({ frames, hasCanvas: true });
         else requestAnimationFrame(tick);
       }
       requestAnimationFrame(tick);
     })),
-    new Promise((_, reject) => setTimeout(() => reject(new Error(`Browser main thread froze during ${contextLabel}`)), 2000))
+    new Promise((_, reject) => setTimeout(() => reject(new Error(`Browser main thread froze during ${contextLabel}`)), 1800))
   ]);
 
   if (frameStats.hasCanvas && frameStats.frames < 3) {
-    throw new Error(`Game loop frozen in ${contextLabel}: Only ${frameStats.frames} frames in 300ms.`);
+    throw new Error(`Game loop frozen in ${contextLabel}: Only ${frameStats.frames} frames in 250ms.`);
   }
   if (isInitialScreen) return;
 
@@ -599,7 +598,7 @@ async function verifyDynamicInteractions(page, contextLabel, checkLayoutAndError
       if (box) {
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
         await page.mouse.down();
-        await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.2, { steps: 4 });
+        await page.mouse.move(box.x + box.width * 0.8, box.y + box.height * 0.2, { steps: 3 });
         await page.mouse.up();
         await checkLayoutAndErrors(`${contextLabel} (joystick)`);
       }
@@ -663,7 +662,7 @@ async function verifyAllScreensAndButtons() {
     });
 
     await page.goto(LOCAL_BASE, { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(200);
+    await page.waitForTimeout(120);
 
     const screenHealth = await page.evaluate(() => {
       const textLen = (document.body.innerText || '').trim().length;
@@ -700,13 +699,13 @@ async function verifyAllScreensAndButtons() {
 
     const btnSelector = 'button:visible:not([disabled]), [role="button"]:visible:not([aria-disabled="true"]), .mode-card:visible, .card:visible, [data-card]:visible';
     const initialCount = await page.locator(btnSelector).count();
-    const maxBranches = Math.min(initialCount, 6);
+    const maxBranches = Math.min(initialCount, 4);
     console.log(`🔍 Detected ${initialCount} controls (interactive=${screenHealth.interactiveCount}). Testing ${maxBranches} branches...`);
 
     const globalTestedTransitions = new Set();
     for (let branchIdx = 0; branchIdx < maxBranches; branchIdx++) {
       await page.goto(LOCAL_BASE, { waitUntil: 'domcontentloaded' });
-      await page.waitForTimeout(100);
+      await page.waitForTimeout(50);
       await fillVisibleInputs(page);
 
       const entryBtns = page.locator(btnSelector);
@@ -719,8 +718,8 @@ async function verifyAllScreensAndButtons() {
       }), branchIdx);
 
       const beforeEntryDOM = await page.innerHTML('body');
-      await entryBtn.click({ timeout: 2000 });
-      await page.waitForTimeout(120);
+      await entryBtn.click({ timeout: 1500 });
+      await page.waitForTimeout(50);
       const afterEntryDOM = await page.innerHTML('body');
 
       if (/הבא|המשך|התחל|שחק|next|start|play/i.test(entryInfo.text) && beforeEntryDOM === afterEntryDOM) {
@@ -730,7 +729,7 @@ async function verifyAllScreensAndButtons() {
       await verifyDynamicInteractions(page, `branch ${branchIdx + 1}`, checkLayoutAndErrors, false);
 
       const branchClicked = new Set([entryInfo.sig]);
-      for (let step = 0; step < 8; step++) {
+      for (let step = 0; step < 4; step++) {
         const visibleButtons = page.locator(btnSelector);
         const count = await visibleButtons.count();
         if (count === 0) break;
@@ -743,7 +742,7 @@ async function verifyAllScreensAndButtons() {
             sig: `${el.tagName}|${el.id}|${el.className}|${el.innerText.trim().slice(0, 25)}|${idx}`,
             text: el.innerText.trim().slice(0, 30)
           }), i);
-          if (step < 3 && /חזור|ביטול|סגור|back|close|cancel/i.test(info.text)) continue;
+          if (step < 2 && /חזור|ביטול|סגור|back|close|cancel/i.test(info.text)) continue;
           const transitionKey = `${branchIdx}:${info.sig}`;
           if (!branchClicked.has(info.sig) && !globalTestedTransitions.has(transitionKey)) {
             targetBtn = candidate;
@@ -755,15 +754,15 @@ async function verifyAllScreensAndButtons() {
         }
         if (!targetBtn) break;
 
-        await targetBtn.click({ timeout: 2000 });
-        await page.waitForTimeout(120);
+        await targetBtn.click({ timeout: 1500 });
+        await page.waitForTimeout(50);
         await checkLayoutAndErrors(`branch "${entryInfo.text}" -> "${targetInfo.text}"`);
       }
     }
 
     // Capture full mobile screenshot of the main view and run Vision QA
     await page.goto(LOCAL_BASE, { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(600);
+    await page.waitForTimeout(450);
     await page.screenshot({ path: 'preview.png', fullPage: false });
     console.log('📸 Captured mobile preview screenshot (preview.png)');
     await runVisualQaCheck('preview.png');

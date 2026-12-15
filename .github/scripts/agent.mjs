@@ -29,6 +29,73 @@ function isAllowedFile(fileName) {
   return EXTRA_FILE_REGEX.test(fileName);
 }
 
+function sanitizeJsStringNewlines(code) {
+  let out = '';
+  let quote = null;
+  let inLineComment = false;
+  let inBlockComment = false;
+
+  for (let i = 0; i < code.length; i++) {
+    const ch = code[i];
+    const next = code[i + 1];
+
+    if (inLineComment) {
+      out += ch;
+      if (ch === '\n') inLineComment = false;
+      continue;
+    }
+
+    if (inBlockComment) {
+      out += ch;
+      if (ch === '*' && next === '/') {
+        out += '/';
+        i++;
+        inBlockComment = false;
+      }
+      continue;
+    }
+
+    if (quote) {
+      if (ch === '\\') {
+        out += ch + (next || '');
+        i++;
+        continue;
+      }
+      if ((quote === '"' || quote === "'") && (ch === '\n' || ch === '\r')) {
+        if (ch === '\r' && next === '\n') i++;
+        out += '\\n';
+        continue;
+      }
+      if (ch === quote) {
+        quote = null;
+      }
+      out += ch;
+      continue;
+    }
+
+    if (ch === '/' && next === '/') {
+      inLineComment = true;
+      out += '//';
+      i++;
+      continue;
+    }
+
+    if (ch === '/' && next === '*') {
+      inBlockComment = true;
+      out += '/*';
+      i++;
+      continue;
+    }
+
+    if (ch === '"' || ch === "'" || ch === '`') {
+      quote = ch;
+    }
+    out += ch;
+  }
+
+  return out;
+}
+
 if (!apiKey) {
   console.error("Missing NVIDIA_API_KEY secret!");
   process.exit(1);
@@ -95,7 +162,7 @@ ${dataInstruction}
 5. "index.html": Semantic HTML5 matching issue language (dir="rtl" lang="he" for Hebrew), clean Google Fonts ("Rubik"), style.css + app.js (defer), initial landing view/button visible immediately (display: flex/block, opacity: 1).
 6. "style.css": Dark mobile-first portrait UI (100dvh, zero horizontal overflow, pointer-events: none on overlay wrappers with pointer-events: auto on buttons, display: none on hidden modals).
 7. "app.js": Non-blocking requestAnimationFrame/async logic, initialize all state objects before loop, support PointerEvents & TouchEvents, zero dead buttons, never use alert()/confirm()/prompt().
-8. STRING SAFETY: Use backticks (\`...\`) for multi-word/localized strings in JS.`;
+8. STRING SAFETY: Always use backticks (\`...\`) for multi-word/localized strings in JS, and NEVER put literal newlines inside "..." or '...' strings.`;
 
 const FAST_NANO_MODEL = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning";
 const SUPER_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b";
@@ -652,7 +719,9 @@ for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     if (normalizedPath === 'data.json' && !shouldModifyData) continue;
     const targetPath = path.resolve(ROOT_DIR, normalizedPath);
     if (!targetPath.startsWith(ROOT_DIR)) throw new Error(`Path traversal (${rawPath})`);
-    validExtracted[normalizedPath] = content;
+    validExtracted[normalizedPath] = /\.js$/i.test(normalizedPath)
+      ? sanitizeJsStringNewlines(content)
+      : content;
   }
 
   for (const [fileName, content] of Object.entries(validExtracted)) {

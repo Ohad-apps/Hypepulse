@@ -1,0 +1,184 @@
+name: AI Coder Agent & Auto Deploy
+
+on:
+  issues:
+    types: [opened, labeled]
+  issue_comment:
+    types: [created]
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: 'Issue number to resolve'
+        required: true
+        type: string
+
+concurrency:
+  group: ai-coder-${{ github.event.issue.number || inputs.issue_number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  code-and-deploy:
+    if: >-
+      github.event_name == 'push' ||
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'issues' &&
+       github.event.sender.login == 'ohadiyy' &&
+       contains(github.event.issue.labels.*.name, 'ai-code') &&
+       (github.event_name != 'labeled' || github.event.label.name == 'ai-code')) ||
+      (github.event_name == 'issue_comment' &&
+       github.event.sender.login == 'ohadiyy' &&
+       !github.event.issue.pull_request &&
+       (startsWith(github.event.comment.body, '/fix') || startsWith(github.event.comment.body, '/update')))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        if: github.event_name != 'push'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Cache Playwright
+        if: github.event_name != 'push'
+        id: pw-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            /tmp/pw-env
+          key: ${{ runner.os }}-pw-fast-v4
+
+      - name: Setup Playwright (Fast Parallel Install)
+        if: github.event_name != 'push'
+        run: |
+          if [ "${{ steps.pw-cache.outputs.cache-hit }}" != "true" ]; then
+            mkdir -p /tmp/pw-env
+            npm install --prefix /tmp/pw-env --no-save playwright && npx --prefix /tmp/pw-env playwright install chromium --with-deps
+          else
+            sudo apt-get update -qq && sudo apt-get install -y -qq libnss3 libnspr4 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libgbm1 libasound2t64 >/dev/null 2>&1 || true
+          fi
+          ln -s /tmp/pw-env/node_modules ./node_modules
+
+      - name: Fetch Issue & Follow-Up Details
+        if: github.event_name != 'push'
+        id: issue_data
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUM: ${{ github.event.issue.number || inputs.issue_number }}
+          COMMENT_BODY: ${{ github.event.comment.body || '' }}
+        run: |
+          echo "number=$ISSUE_NUM" >> "$GITHUB_OUTPUT"
+          TITLE=$(gh issue view "$ISSUE_NUM" --json title -q .title)
+          BODY=$(gh issue view "$ISSUE_NUM" --json body -q .body)
+          LABELS=$(gh issue view "$ISSUE_NUM" --json labels -q '[.labels[].name] | join(",")')
+          echo "title=$TITLE" >> "$GITHUB_OUTPUT"
+          echo "labels=$LABELS" >> "$GITHUB_OUTPUT"
+          {
+            echo "body<<EOF"
+            echo "$BODY"
+            if [ -n "$COMMENT_BODY" ]; then
+              echo ""
+              echo "=== FOLLOW-UP INSTRUCTION ==="
+              echo "$COMMENT_BODY"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Run Parallel Swarm AI Agent on Issue
+        if: github.event_name != 'push'
+        id: run_agent
+        env:
+          NVIDIA_API_KEY: ${{ secrets.NVIDIA_API_KEY }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ steps.issue_data.outputs.number }}
+          ISSUE_TITLE: ${{ steps.issue_data.outputs.title }}
+          ISSUE_BODY: ${{ steps.issue_data.outputs.body }}
+          ISSUE_LABELS: ${{ steps.issue_data.outputs.labels }}
+        run: |
+          START_TIME=$(date +%s)
+          git config user.name "AI Coder Agent"
+          git config user.email "actions@github.com"
+          BRANCH="ai-fix-issue-${ISSUE_NUMBER}"
+          git checkout -B "$BRANCH"
+
+          node .github/scripts/agent.mjs
+          rm -rf node_modules package-lock.json
+
+          END_TIME=$(date +%s)
+          ELAPSED=$((END_TIME - START_TIME))
+          echo "elapsed=$ELAPSED" >> "$GITHUB_OUTPUT"
+
+          if [[ -n $(git status -s) ]]; then
+            git add .
+            git commit -m "feat: resolve issue #${ISSUE_NUMBER}"
+            git push -f origin "$BRANCH"
+
+            DEFAULT_BRANCH="${{ github.event.repository.default_branch }}"
+
+            if ! gh pr view "$BRANCH" >/dev/null 2>&1; then
+              gh pr create \
+                --title "AI Fix for #${ISSUE_NUMBER}: ${ISSUE_TITLE}" \
+                --body "Automated parallel-swarm and browser-verified pull request for issue #${ISSUE_NUMBER} (completed in ${ELAPSED}s)." \
+                --base "$DEFAULT_BRANCH" \
+                --head "$BRANCH"
+            fi
+
+            gh pr merge "$BRANCH" --merge --delete-branch
+            git checkout "$DEFAULT_BRANCH"
+            git pull origin "$DEFAULT_BRANCH"
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            gh issue comment "$ISSUE_NUMBER" --body "⚠️ הסוכנים סיימו לרוץ (${ELAPSED} שניות), אך לא נוצרו שינויים בקבצים."
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Setup Pages
+        if: (steps.run_agent.outputs.changed == 'true' || github.event_name == 'push') && hashFiles('index.html') != ''
+        uses: actions/configure-pages@v5
+
+      - name: Stage site files
+        if: (steps.run_agent.outputs.changed == 'true' || github.event_name == 'push') && hashFiles('index.html') != ''
+        run: |
+          rm -rf _site
+          mkdir -p _site
+          cp -r *.html *.css *.js *.json *.svg _site/ 2>/dev/null || true
+          rm -f _site/agent.mjs
+
+      - name: Upload artifact
+        if: (steps.run_agent.outputs.changed == 'true' || github.event_name == 'push') && hashFiles('index.html') != ''
+        uses: actions/upload-pages-artifact@v4
+        with:
+          name: github-pages
+          path: '_site'
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        if: (steps.run_agent.outputs.changed == 'true' || github.event_name == 'push') && hashFiles('index.html') != ''
+        uses: actions/deploy-pages@v4
+
+      - name: Comment Live URL on Issue
+        if: steps.run_agent.outputs.changed == 'true' && steps.issue_data.outputs.number != ''
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ISSUE_NUMBER: ${{ steps.issue_data.outputs.number }}
+          LIVE_URL: ${{ steps.deployment.outputs.page_url }}
+          ELAPSED: ${{ steps.run_agent.outputs.elapsed }}
+        run: |
+          MSG=$(printf "🚀 **האפליקציה מוכנה ובאוויר!** (נבנתה ונבדקה תוך **%s שניות**)\nהקוד נוצר במקביל ע״י צוות סוכנים, עבר בדיקת דפדפן אוטומטית, מוזג לענף הראשי ונפרס ל-GitHub Pages.\n\n🔗 **קישור חי לאפליקציה:**\n%s" "$ELAPSED" "$LIVE_URL")
+          gh issue comment "$ISSUE_NUMBER" --body "$MSG"

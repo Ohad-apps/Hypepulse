@@ -6,55 +6,47 @@
 <title>HypePulse • בורסת הקשב העולמית</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;600;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
-  <header id="masthead">
-    <div class="masthead-inner">
-      <div class="status-pulse" aria-label="חי"></div>
-      <span class="status-text">סורק 3 מקורות חיים</span>
-      <h1>HypePulse • בורסת הקשב העולמית</h1>
-    </div>
-    <button id="refresh-btn">↻ סנכרן עכשיו</button>
-  </header>
-
-  <div id="attention-index-bar">
-    <div class="index-group">
-      <span class="index-label">מדד סערה עולמי:</span>
-      <span class="index-value" id="global-index">--/100</span>
-    </div>
-    <span class="top-pill" id="top-topic-pill">נושא מוביל: --</span>
-    <span class="sync-time" id="sync-time">עדכון אחרון: --</span>
+<header id="masthead">
+  <div class="mast-row">
+    <div class="brand">HypePulse • בורסת הקשב העולמית</div>
+    <div class="pulse-badge" id="pulse-badge">LIVE</div>
   </div>
-
-  <div class="controls">
-    <div id="filter-tabs" class="filter-tabs">
-      <button class="tab active">הכל (All)</button>
-      <button class="tab">🔥 מתפוצץ עכשיו</button>
-      <button class="tab">🌐 ויקיפדיה</button>
-      <button class="tab">💻 טק ו-HN</button>
-      <button class="tab">📈 שווקי חיזוי</button>
-      <button class="tab">⭐ במעקב</button>
-    </div>
-    <div class="search-wrap">
-      <input type="search" id="search-input" placeholder="חפש נושא, אדם או אירוע...">
-    </div>
+  <div class="mast-row index-row" id="attention-index-bar">
+    <button id="refresh-btn">↻ סנכרן</button>
+    <div class="index-label">מדד סערה עולמי: <span id="index-value">82</span>/100</div>
+    <div class="meter-pill"><span class="meter-fill" style="width:82%"></span></div>
   </div>
+</header>
 
-  <main id="hype-feed" class="hype-feed"></main>
-
-  <div id="trend-modal" class="modal hidden">
-    <div class="modal-wrapper">
-      <div class="modal-topbar">
-        <button id="close-modal-btn">→ חזרה לבורסה</button>
-        <button id="watch-btn">⭐ עקוב</button>
-        <button id="share-btn">📤 שתף</button>
-      </div>
-      <div class="modal-body"></div>
-    </div>
+<div class="toolbar">
+  <div id="filter-tabs" class="filter-tabs">
+    <button class="filter-pill active" data-filter="all">הכל</button>
+    <button class="filter-pill" data-filter="hot">🔥 סערה (80+)</button>
+    <button class="filter-pill" data-filter="wikipedia">🌐 ויקיפדיה</button>
+    <button class="filter-pill" data-filter="hn">💻 טק ו-HN</button>
+    <button class="filter-pill" data-filter="polymarket">📈 שווקי חיזוי</button>
+    <button class="filter-pill" data-filter="starred">⭐ במעקב</button>
   </div>
+  <div class="search-wrap">
+    <input type="search" id="search-input" placeholder="חיפוש בעברית או באנגלית...">
+  </div>
+</div>
 
-  <script src="app.js" defer></script>
+<main id="hype-feed" class="hype-feed"></main>
+
+<div id="trend-modal" class="modal">
+  <div class="modal-topbar">
+    <button id="modal-back">→ חזרה</button>
+    <button id="modal-star">⭐ עקוב</button>
+    <button id="modal-share">📤 שתף</button>
+  </div>
+  <div class="modal-body"></div>
+</div>
+
+<script defer src="app.js"></script>
 </body>
 </html>

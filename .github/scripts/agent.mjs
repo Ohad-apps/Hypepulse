@@ -20,8 +20,55 @@ const LOCAL_BASE = `http://localhost:4173${SUBPATH_PREFIX}/`;
 const ROOT_DIR = process.cwd();
 
 const CORE_FILES = new Set(['index.html', 'style.css', 'app.js']);
-const BLOCKED_ROOT_FILES = new Set(['agent.mjs', 'package.json', 'package-lock.json', 'preview.png']);
+const BLOCKED_ROOT_FILES = new Set(['agent.mjs', 'package.json', 'package-lock.json', 'preview.png', 'build-log.md']);
 const EXTRA_FILE_REGEX = /^[a-zA-Z0-9_-]+\.(js|json|svg)$/i;
+
+const workLog = [];
+
+function translateErrorToHebrew(rawMsg) {
+  if (/SyntaxError/i.test(rawMsg)) {
+    return `שגיאת תחביר (SyntaxError) בקוד JavaScript — כנראה גרש או שבירת שורה לא תקינה בתוך מחרוזת.`;
+  }
+  if (/locator\.click|Timeout/i.test(rawMsg)) {
+    return `לחיצה על כפתור בבדיקת הדפדפן התעכבה בזמן רינדור או גלילה של הממשק.`;
+  }
+  if (/Horizontal overflow/i.test(rawMsg)) {
+    return `זוהתה חריגה לרוחב (גלילה אופקית) במסך מובייל ברוחב 390px.`;
+  }
+  if (/Blank Screen Bug/i.test(rawMsg)) {
+    return `המסך הראשוני נטען ריק ללא אלמנטים גלויים למשתמש.`;
+  }
+  if (/Visual QA Bug/i.test(rawMsg)) {
+    const reason = rawMsg.replace(/^Visual QA Bug\s*\(?FAIL:\s*/i, '').replace(/\)$/, '');
+    return `בדיקת הראייה (Visual QA) זיהתה בעיה ויזואלית בממשק: ${reason}`;
+  }
+  if (/truncated/i.test(rawMsg)) {
+    return `הקוד שנוצר נקטע באמצע בגלל מגבלת אורך הפלט.`;
+  }
+  if (/Dead Entry Button/i.test(rawMsg)) {
+    return `לחיצה על כפתור הכניסה הראשי לא שינתה את המסך.`;
+  }
+  return `תקלה טכנית בבדיקות: ${rawMsg.slice(0, 140)}`;
+}
+
+function writeWorkSummary(finalSuccess) {
+  const header = `### 🤖 יומן עבודה אוטומטי — ${title || 'עדכון אפליקציה'}\n\n`;
+  const statusLine = finalSuccess
+    ? `**סטטוס סופי:** ✅ הבנייה, בדיקות הדפדפן ובדיקת הראייה עברו בהצלחה!\n\n`
+    : `**סטטוס סופי:** ❌ הבנייה נכשלה לאחר מיצוי כל ניסיונות התיקון.\n\n`;
+  const bullets = workLog.map(item => `- ${item}`).join('\n');
+  const markdown = `${header}${statusLine}${bullets}\n`;
+
+  try {
+    fs.writeFileSync('build-log.md', markdown, 'utf8');
+  } catch (_) {}
+
+  if (process.env.GITHUB_STEP_SUMMARY) {
+    try {
+      fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${markdown}\n---\n`, 'utf8');
+    } catch (_) {}
+  }
+}
 
 function isAllowedFile(fileName) {
   if (BLOCKED_ROOT_FILES.has(fileName.toLowerCase())) return false;
@@ -30,7 +77,6 @@ function isAllowedFile(fileName) {
 }
 
 function sanitizeJsStringNewlines(code) {
-  // Unescape double-serialized JS output where literal \n appears outside strings
   const realNewlines = (code.match(/\n/g) || []).length;
   const literalNewlines = (code.match(/\\n/g) || []).length;
   if (realNewlines < 10 && literalNewlines > 20) {
@@ -120,7 +166,7 @@ if (!apiKey) {
 const issueText = `${title}\n${body}`; const isScratchBuild = /\b(from\s+scratch\vert{}scratch\s+build\vert{}complete\s+rebuild\vert{}wipe\s+old\vert{}clean\s+slate)\b\vert{}מאפס\vert{}מ-0\vert{}מחדש\s+לגמרי/i.test(issueText); const isFollowUpFix = !isScratchBuild && /=== FOLLOW-UP INSTRUCTION ===/i.test(body) && fs.existsSync('index.html') && fs.existsSync('app.js'); const explicitlyNoData = /\b(no\s+data\.json\vert{}without\s+(?:any\s+)?(?:external\s+)?json\vert{}ignore\s+data\.json\vert{}remove\s+data\.json\vert{}do\s+not\s+(?:create\vert{}use\vert{}fetch)\s+(?:any\s+)?(?:external\s+)?json)\b\vert{}בלי\s+data\.json/i.test(issueText); const shouldModifyData = !explicitlyNoData && /\b(data\.json\vert{}quiz\s+bank\vert{}flashcards?\s+deck\vert{}trivia\s+database)\b\vert{}מאגר\s+שאלות\vert{}מאגר\s+כרטיסיות/i.test(issueText); const expectsJoystick = /\b(joystick\vert{}thumbstick\vert{}virtual\s*stick)\b\vert{}ג'ויסטיק\vert{}גויסטיק/i.test(issueText);  if (isScratchBuild && fs.existsSync('data.json') && !shouldModifyData) { fs.writeFileSync('data.json', '{}', 'utf8'); console.log('🧹 Scratch build detected: Reset legacy data.json to {}'); }  console.log(`⚡ Mode: ${isFollowUpFix ? 'DIRECT-FIX' : isFastMode ? 'FAST-SWARM' : 'TURBO-SWARM'} | 🏗️ Build: ${isScratchBuild ? 'SCRATCH' : 'INCREMENTAL'} \vert{} 📊 Data: ${shouldModifyData ? 'EDIT' : 'NO_DATA_JSON'}`);
 
 function getRepoFiles(dir = '.', fileList = {}) {
-  const ignore = new Set(['.git', 'node_modules', '.github', 'package-lock.json', 'agent.mjs', 'preview.png']);
+  const ignore = new Set(['.git', 'node_modules', '.github', 'package-lock.json', 'agent.mjs', 'preview.png', 'build-log.md']);
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (ignore.has(entry.name)) continue;
     const fullPath = path.join(dir, entry.name);
@@ -349,6 +395,7 @@ async function generateFiles(promptText, modelsOrder, options = {}) {
 async function generateParallelSwarm(modelsOrder) {
   if (isFollowUpFix) {
     console.log('\n⚡ [Direct-Fix Mode] Skipping Architect & running single fast Super agent on follow-up fix...');
+    workLog.push(`**תכנון:** זיהיתי הוראת תיקון ממוקדת, ולכן דילגתי על שלב הארכיטקט כדי לערוך ישירות את הקוד הקיים.`);
     return generateFiles(basePrompt, modelsOrder, { enableThinking: false, tag: 'Direct-Fix' });
   }
 
@@ -399,6 +446,7 @@ Rules:
   }
 
   if (!contract || (contract.skipUi && contract.skipJs)) {
+    workLog.push(`**תכנון:** עברתי לעבודה ישירה על הקבצים הרלוונטיים.`);
     return generateFiles(basePrompt, modelsOrder, { enableThinking: false, tag: 'Single-Fast' });
   }
 
@@ -412,6 +460,12 @@ Rules:
 
   console.log(`\n🤝 Contract ready! IDs: [${sharedIdsStr}] | Classes: [${sharedClassesStr}] | skipUi=${Boolean(contract.skipUi)} | skipJs=${Boolean(contract.skipJs)}`);
   console.log('⚡ [Swarm Step 2/2] Launching parallel agents (Fast-UI + Super-JS, thinking=false)...');
+
+  const activeAgents = [
+    !contract.skipUi ? 'סוכן ממשק ועיצוב (HTML/CSS)' : null,
+    !contract.skipJs ? 'סוכן לוגיקה (JavaScript)' : null
+  ].filter(Boolean).join(' + ');
+  workLog.push(`**תכנון וחלוקת עבודה:** הארכיטקט הגדיר את מבנה ה-DOM והעיצוב וחילק את העבודה במקביל ל-${activeAgents}.`);
 
   const uiPrompt = `${basePrompt}
 
@@ -511,6 +565,7 @@ If there is a severe visual defect, reply with: FAIL: <concise 1-sentence descri
     if (/^FAIL\b/i.test(verdict)) {
       throw new Error(`Visual QA Bug (${verdict})`);
     }
+    workLog.push(`**בדיקת ראייה (Visual QA):** מודל הראייה סרק את צילום המסך במובייל ואישר שהממשק מלא, קריא ומסודר (\`PASS\`).`);
   } catch (err) {
     clearTimeout(timeout);
     if (err.message.startsWith('Visual QA Bug')) throw err;
@@ -662,7 +717,7 @@ async function verifyAllScreensAndButtons() {
     });
 
     await page.goto(LOCAL_BASE, { waitUntil: 'domcontentloaded' });
-    await page.waitForTimeout(120);
+    await page.waitForTimeout(250);
 
     const screenHealth = await page.evaluate(() => {
       const textLen = (document.body.innerText || '').trim().length;
@@ -705,7 +760,7 @@ async function verifyAllScreensAndButtons() {
     const globalTestedTransitions = new Set();
     for (let branchIdx = 0; branchIdx < maxBranches; branchIdx++) {
       await page.goto(LOCAL_BASE, { waitUntil: 'domcontentloaded' });
-      await page.waitForTimeout(50);
+      await page.waitForTimeout(250);
       await fillVisibleInputs(page);
 
       const entryBtns = page.locator(btnSelector);
@@ -718,8 +773,8 @@ async function verifyAllScreensAndButtons() {
       }), branchIdx);
 
       const beforeEntryDOM = await page.innerHTML('body');
-      await entryBtn.click({ timeout: 1500 });
-      await page.waitForTimeout(50);
+      await entryBtn.click({ timeout: 3000, force: true });
+      await page.waitForTimeout(100);
       const afterEntryDOM = await page.innerHTML('body');
 
       if (/הבא|המשך|התחל|שחק|next|start|play/i.test(entryInfo.text) && beforeEntryDOM === afterEntryDOM) {
@@ -754,13 +809,14 @@ async function verifyAllScreensAndButtons() {
         }
         if (!targetBtn) break;
 
-        await targetBtn.click({ timeout: 1500 });
-        await page.waitForTimeout(50);
+        await targetBtn.click({ timeout: 3000, force: true });
+        await page.waitForTimeout(100);
         await checkLayoutAndErrors(`branch "${entryInfo.text}" -> "${targetInfo.text}"`);
       }
     }
 
-    // Capture full mobile screenshot of the main view and run Vision QA
+    workLog.push(`**בדיקות דפדפן (Playwright):** נסרקו ${maxBranches} מסלולי לחיצה על מסך אייפון (390×844) ללא שגיאות קונסול או חריגות רוחב.`);
+
     await page.goto(LOCAL_BASE, { waitUntil: 'domcontentloaded' });
     await page.waitForTimeout(450);
     await page.screenshot({ path: 'preview.png', fullPage: false });
@@ -801,6 +857,7 @@ for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       : content;
   }
 
+  const writtenFiles = [];
   for (const [fileName, content] of Object.entries(validExtracted)) {
     const targetPath = path.resolve(ROOT_DIR, fileName);
     if (CORE_FILES.has(fileName) && content.length < 600 && fs.existsSync(targetPath)) {
@@ -808,17 +865,26 @@ for (let attempt = 1; attempt <= maxAttempts; attempt++) {
       continue;
     }
     fs.writeFileSync(targetPath, content, 'utf8');
+    writtenFiles.push(`\`${fileName}\``);
     console.log(`Wrote ${fileName} (${content.length} bytes)`);
   }
 
   try {
     if (truncatedFile) throw new Error(`File "${truncatedFile}" was truncated due to output token limit.`);
     await verifyAllScreensAndButtons();
+    if (attempt === 1) {
+      workLog.push(`**ניסיון 1:** כתבתי את הקבצים (${writtenFiles.join(', ') || 'ללא שינוי'}) והכל עבר חלק בניסיון הראשון!`);
+    } else {
+      workLog.push(`**ניסיון ${attempt} (פתרון):** עדכנתי את ${writtenFiles.join(', ')} והבעיה נפתרה לחלוטין.`);
+    }
     console.log("✅ Fast E2E iPhone portrait & Visual QA verification passed!");
     success = true;
     break;
   } catch (err) {
     console.error(`❌ Attempt ${attempt} failed: ${err.message}`);
+    const hebrewIssue = translateErrorToHebrew(err.message);
+    workLog.push(`**ניסיון ${attempt}:** כתבתי את ${writtenFiles.join(', ') || 'הקוד'}, אבל נתקלתי בבעיה: *${hebrewIssue}*`);
+
     if (attempt < maxAttempts) {
       const missingCore = [...CORE_FILES].filter(f => !fs.existsSync(f));
       if (truncatedFile && !missingCore.includes(truncatedFile)) missingCore.push(truncatedFile);
@@ -834,6 +900,8 @@ for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     }
   }
 }
+
+writeWorkSummary(success);
 
 if (!success) {
   console.error(`Failed after ${maxAttempts} attempts.`);

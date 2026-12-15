@@ -26,8 +26,13 @@ const EXTRA_FILE_REGEX = /^[a-zA-Z0-9_-]+\.(js|json|svg)$/i;
 const workLog = [];
 
 function translateErrorToHebrew(rawMsg) {
+  const dupMatch = rawMsg.match(/Identifier\s+'([^']+)'\s+has\s+already\s+been\s+declared/i);
+  if (dupMatch) {
+    return `שגיאת תחביר: המשתנה \`${dupMatch[1]}\` הוגדר פעמיים בקוד JavaScript.`;
+  }
   if (/SyntaxError/i.test(rawMsg)) {
-    return `שגיאת תחביר (SyntaxError) בקוד JavaScript — כנראה גרש או שבירת שורה לא תקינה בתוך מחרוזת.`;
+    const detail = rawMsg.split('\n').find(l => /SyntaxError:/i.test(l)) || '';
+    return `שגיאת תחביר (SyntaxError) בקוד JavaScript${detail ? ` (${detail.trim()})` : ''}.`;
   }
   if (/locator\.click|Timeout/i.test(rawMsg)) {
     return `לחיצה על כפתור בבדיקת הדפדפן התעכבה בזמן רינדור או גלילה של הממשק.`;
@@ -213,16 +218,14 @@ ${dataInstruction}
 5. "index.html": Semantic HTML5 matching issue language (dir="rtl" lang="he" for Hebrew), clean Google Fonts ("Rubik"), style.css + app.js (defer), initial landing view/button visible immediately (display: flex/block, opacity: 1).
 6. "style.css": Dark mobile-first portrait UI (100dvh, zero horizontal overflow, pointer-events: none on overlay wrappers with pointer-events: auto on buttons, display: none on hidden modals).
 7. "app.js": Non-blocking requestAnimationFrame/async logic, initialize all state objects before loop, support PointerEvents & TouchEvents, zero dead buttons, never use alert()/confirm()/prompt().
-8. STRING SAFETY: Always use backticks (\`...\`) for multi-word/localized/Hebrew strings in JS, and NEVER use single quotes ('...') around Hebrew text or put literal newlines inside "..." or '...' strings.`;
+8. STRING & SCOPE SAFETY: Always use backticks (\`...\`) for multi-word/localized/Hebrew strings in JS, NEVER use single quotes ('...') around Hebrew text, and NEVER declare the same top-level const/let identifier twice in app.js.`;
 
 const FAST_NANO_MODEL = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning";
 const SUPER_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b";
 const FLASH_MODELS = ["minimaxai/minimax-m3.1-flash", "z-ai/glm-5.3-flash"];
 
-const primaryModels = isFastMode
-  ? [FAST_NANO_MODEL, ...FLASH_MODELS, SUPER_MODEL]
-  : [SUPER_MODEL, FAST_NANO_MODEL, ...FLASH_MODELS];
-
+// Super 120B always leads for JS logic and all fix attempts (Nano 30B is restricted to Architect & UI)
+const superCodeModels = [SUPER_MODEL, ...FLASH_MODELS, FAST_NANO_MODEL];
 const fastUiModels = [FAST_NANO_MODEL, ...FLASH_MODELS, SUPER_MODEL];
 
 function extractFilesFromOutput(rawText) {
@@ -392,11 +395,11 @@ async function generateFiles(promptText, modelsOrder, options = {}) {
   return parsed;
 }
 
-async function generateParallelSwarm(modelsOrder) {
+async function generateParallelSwarm() {
   if (isFollowUpFix) {
-    console.log('\n⚡ [Direct-Fix Mode] Skipping Architect & running single fast Super agent on follow-up fix...');
-    workLog.push(`**תכנון:** זיהיתי הוראת תיקון ממוקדת, ולכן דילגתי על שלב הארכיטקט כדי לערוך ישירות את הקוד הקיים.`);
-    return generateFiles(basePrompt, modelsOrder, { enableThinking: false, tag: 'Direct-Fix' });
+    console.log('\n⚡ [Direct-Fix Mode] Skipping Architect & running Super-120B directly on follow-up fix...');
+    workLog.push(`**תכנון:** זיהיתי הוראת תיקון ממוקדת, ולכן דילגתי על שלב הארכיטקט כדי לערוך ישירות את הקוד הקיים באמצעות \`Super-120B\`.`);
+    return generateFiles(basePrompt, superCodeModels, { enableThinking: false, tag: 'Direct-Fix' });
   }
 
   const contractPrompt = `You are a fast Tech Lead splitting a mobile-first web app task between two parallel developers:
@@ -426,8 +429,7 @@ Rules:
   console.log('\n🧠 [Swarm Step 1/2] Nano Architect generating shared DOM & CSS contract...');
   let contract = null;
   try {
-    const nanoOrder = [FAST_NANO_MODEL, ...modelsOrder.filter(m => m !== FAST_NANO_MODEL)];
-    const { text } = await callRawModel(contractPrompt, nanoOrder, {
+    const { text } = await callRawModel(contractPrompt, fastUiModels, {
       maxTokens: 1200,
       enableThinking: false,
       tag: 'Nano-Architect'
@@ -442,12 +444,12 @@ Rules:
       }
     }
   } catch (err) {
-    console.log(`⚠️ Contract step failed (${err.message}), falling back to single-agent mode...`);
+    console.log(`⚠️ Contract step failed (${err.message}), falling back to Super-120B single-agent mode...`);
   }
 
   if (!contract || (contract.skipUi && contract.skipJs)) {
-    workLog.push(`**תכנון:** עברתי לעבודה ישירה על הקבצים הרלוונטיים.`);
-    return generateFiles(basePrompt, modelsOrder, { enableThinking: false, tag: 'Single-Fast' });
+    workLog.push(`**תכנון:** עברתי לעבודה ישירה על הקבצים באמצעות \`Super-120B\`.`);
+    return generateFiles(basePrompt, superCodeModels, { enableThinking: false, tag: 'Super-Direct' });
   }
 
   const sharedIdsStr = Array.isArray(contract.htmlIds) && contract.htmlIds.length > 0
@@ -463,7 +465,7 @@ Rules:
 
   const activeAgents = [
     !contract.skipUi ? 'סוכן ממשק ועיצוב (HTML/CSS)' : null,
-    !contract.skipJs ? 'סוכן לוגיקה (JavaScript)' : null
+    !contract.skipJs ? 'סוכן לוגיקה בכיר (`Super-120B` ל-JavaScript)' : null
   ].filter(Boolean).join(' + ');
   workLog.push(`**תכנון וחלוקת עבודה:** הארכיטקט הגדיר את מבנה ה-DOM והעיצוב וחילק את העבודה במקביל ל-${activeAgents}.`);
 
@@ -483,15 +485,13 @@ EXACT DOM IDs PROVIDED BY UI DEVELOPER (bind directly to these IDs): ${sharedIds
 EXACT CSS CLASSES STYLED BY UI DEVELOPER (use these exact classes in dynamic HTML templates): ${sharedClassesStr}
 STRICT OWNERSHIP RULE: Output ONLY "app.js"${shouldModifyData ? ' and "data.json"' : ''}. DO NOT output "index.html" or "style.css".`;
 
-  const superFirstOrder = [SUPER_MODEL, ...modelsOrder.filter(m => m !== SUPER_MODEL)];
-
   const [uiFiles, jsFiles] = await Promise.all([
     contract.skipUi
       ? Promise.resolve({})
       : generateFiles(uiPrompt, fastUiModels, { enableThinking: false, tag: 'Fast-UI' }),
     contract.skipJs
       ? Promise.resolve({})
-      : generateFiles(jsPrompt, superFirstOrder, { enableThinking: false, tag: 'Super-JS' })
+      : generateFiles(jsPrompt, superCodeModels, { enableThinking: false, tag: 'Super-JS' })
   ]);
 
   const merged = { ...uiFiles, ...jsFiles };
@@ -834,13 +834,10 @@ const maxAttempts = isFastMode ? 2 : 3;
 
 for (let attempt = 1; attempt <= maxAttempts; attempt++) {
   console.log(`\n--- Attempt ${attempt} of ${maxAttempts} ---`);
-  const modelsOrder = attempt === 1
-    ? primaryModels
-    : [...primaryModels.slice(1), primaryModels[0]];
 
   const filesMap = attempt === 1
-    ? await generateParallelSwarm(modelsOrder)
-    : await generateFiles(currentPrompt, modelsOrder, { enableThinking: false, tag: `Fix-Attempt-${attempt}` });
+    ? await generateParallelSwarm()
+    : await generateFiles(currentPrompt, superCodeModels, { enableThinking: false, tag: `Super-Fix-Attempt-${attempt}` });
 
   const truncatedFile = filesMap.__truncatedFile || null;
   delete filesMap.__truncatedFile;
@@ -875,7 +872,7 @@ for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     if (attempt === 1) {
       workLog.push(`**ניסיון 1:** כתבתי את הקבצים (${writtenFiles.join(', ') || 'ללא שינוי'}) והכל עבר חלק בניסיון הראשון!`);
     } else {
-      workLog.push(`**ניסיון ${attempt} (פתרון):** עדכנתי את ${writtenFiles.join(', ')} והבעיה נפתרה לחלוטין.`);
+      workLog.push(`**ניסיון ${attempt} (פתרון):** \`Super-120B\` עדכן את ${writtenFiles.join(', ')} והבעיה נפתרה לחלוטין.`);
     }
     console.log("✅ Fast E2E iPhone portrait & Visual QA verification passed!");
     success = true;

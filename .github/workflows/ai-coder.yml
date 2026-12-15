@@ -120,6 +120,11 @@ jobs:
           node .github/scripts/agent.mjs
           rm -rf node_modules package-lock.json
 
+          if [ -f "preview.png" ]; then
+            cp preview.png /tmp/preview-${ISSUE_NUMBER}.png
+            rm -f preview.png
+          fi
+
           END_TIME=$(date +%s)
           ELAPSED=$((END_TIME - START_TIME))
           echo "elapsed=$ELAPSED" >> "$GITHUB_OUTPUT"
@@ -134,7 +139,7 @@ jobs:
             if ! gh pr view "$BRANCH" >/dev/null 2>&1; then
               gh pr create \
                 --title "AI Fix for #${ISSUE_NUMBER}: ${ISSUE_TITLE}" \
-                --body "Automated parallel-swarm and browser-verified pull request for issue #${ISSUE_NUMBER} (completed in ${ELAPSED}s)." \
+                --body "Automated parallel-swarm, E2E & Visual-QA verified pull request for issue #${ISSUE_NUMBER} (completed in ${ELAPSED}s)." \
                 --base "$DEFAULT_BRANCH" \
                 --head "$BRANCH"
             fi
@@ -172,13 +177,27 @@ jobs:
         if: (steps.run_agent.outputs.changed == 'true' || github.event_name == 'push') && hashFiles('index.html') != ''
         uses: actions/deploy-pages@v4
 
-      - name: Comment Live URL on Issue
+      - name: Comment Live URL & Visual Preview on Issue
         if: steps.run_agent.outputs.changed == 'true' && steps.issue_data.outputs.number != ''
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ISSUE_NUMBER: ${{ steps.issue_data.outputs.number }}
           LIVE_URL: ${{ steps.deployment.outputs.page_url }}
           ELAPSED: ${{ steps.run_agent.outputs.elapsed }}
+          REPO: ${{ github.repository }}
         run: |
-          MSG=$(printf "🚀 **האפליקציה מוכנה ובאוויר!** (נבנתה ונבדקה תוך **%s שניות**)\nהקוד נוצר במקביל ע״י צוות סוכנים, עבר בדיקת דפדפן אוטומטית, מוזג לענף הראשי ונפרס ל-GitHub Pages.\n\n🔗 **קישור חי לאפליקציה:**\n%s" "$ELAPSED" "$LIVE_URL")
+          IMG_SECTION=""
+          if [ -f "/tmp/preview-${ISSUE_NUMBER}.png" ]; then
+            git checkout --orphan screenshots-branch 2>/dev/null || git checkout screenshots-branch
+            git rm -rf . >/dev/null 2>&1 || true
+            cp /tmp/preview-${ISSUE_NUMBER}.png preview-${ISSUE_NUMBER}.png
+            git add preview-${ISSUE_NUMBER}.png
+            git commit -m "chore: preview for #${ISSUE_NUMBER}" >/dev/null 2>&1 || true
+            git push -f origin screenshots-branch >/dev/null 2>&1 || true
+            git checkout "${{ github.event.repository.default_branch }}"
+            IMG_URL="https://raw.githubusercontent.com/${REPO}/screenshots-branch/preview-${ISSUE_NUMBER}.png?t=$(date +%s)"
+            IMG_SECTION=$(printf "\n\n📸 **תצוגה מקדימה שאומתה ע״י Visual QA (iPhone 390px):**\n![App Preview](%s)" "$IMG_URL")
+          fi
+
+          MSG=$(printf "🚀 **האפליקציה מוכנה ובאוויר!** (נבנתה, נבדקה ויזואלית ונפרסה תוך **%s שניות**)\n\n🔗 **קישור חי לאפליקציה:**\n%s%s" "$ELAPSED" "$LIVE_URL" "$IMG_SECTION")
           gh issue comment "$ISSUE_NUMBER" --body "$MSG"

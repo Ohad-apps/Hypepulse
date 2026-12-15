@@ -66,6 +66,10 @@ function sanitizeJsStringNewlines(code) {
         out += '\\n';
         continue;
       }
+      if (quote === "'" && ch === "'" && i > 0 && /[\u0590-\u05FF]/.test(code[i - 1]) && /[\u0590-\u05FF]/.test(next || '')) {
+        out += "\\'";
+        continue;
+      }
       if (ch === quote) {
         quote = null;
       }
@@ -162,7 +166,7 @@ ${dataInstruction}
 5. "index.html": Semantic HTML5 matching issue language (dir="rtl" lang="he" for Hebrew), clean Google Fonts ("Rubik"), style.css + app.js (defer), initial landing view/button visible immediately (display: flex/block, opacity: 1).
 6. "style.css": Dark mobile-first portrait UI (100dvh, zero horizontal overflow, pointer-events: none on overlay wrappers with pointer-events: auto on buttons, display: none on hidden modals).
 7. "app.js": Non-blocking requestAnimationFrame/async logic, initialize all state objects before loop, support PointerEvents & TouchEvents, zero dead buttons, never use alert()/confirm()/prompt().
-8. STRING SAFETY: Always use backticks (\`...\`) for multi-word/localized strings in JS, and NEVER put literal newlines inside "..." or '...' strings.`;
+8. STRING SAFETY: Always use backticks (\`...\`) for multi-word/localized/Hebrew strings in JS, and NEVER use single quotes ('...') around Hebrew text or put literal newlines inside "..." or '...' strings.`;
 
 const FAST_NANO_MODEL = "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning";
 const SUPER_MODEL = "nvidia/nemotron-3.5-super-vl-120b-a12b";

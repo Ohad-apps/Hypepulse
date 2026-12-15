@@ -20,7 +20,7 @@ const LOCAL_BASE = `http://localhost:4173${SUBPATH_PREFIX}/`;
 const ROOT_DIR = process.cwd();
 
 const CORE_FILES = new Set(['index.html', 'style.css', 'app.js']);
-const BLOCKED_ROOT_FILES = new Set(['agent.mjs', 'package.json', 'package-lock.json']);
+const BLOCKED_ROOT_FILES = new Set(['agent.mjs', 'package.json', 'package-lock.json', 'preview.png']);
 const EXTRA_FILE_REGEX = /^[a-zA-Z0-9_-]+\.(js|json|svg)$/i;
 
 function isAllowedFile(fileName) {
@@ -115,7 +115,7 @@ if (isScratchBuild && fs.existsSync('data.json') && !shouldModifyData) {
 console.log(`⚡ Speed mode: ${isFastMode ? 'FAST' : 'STANDARD'} | 🏗️ Build mode: ${isScratchBuild ? 'SCRATCH' : 'INCREMENTAL'} \vert{} 📊 Data: ${shouldModifyData ? 'EDIT' : 'NO_DATA_JSON'}`);
 
 function getRepoFiles(dir = '.', fileList = {}) {
-  const ignore = new Set(['.git', 'node_modules', '.github', 'package-lock.json', 'agent.mjs']);
+  const ignore = new Set(['.git', 'node_modules', '.github', 'package-lock.json', 'agent.mjs', 'preview.png']);
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     if (ignore.has(entry.name)) continue;
     const fullPath = path.join(dir, entry.name);
@@ -186,7 +186,6 @@ function extractFilesFromOutput(rawText) {
   const files = {};
   const fence = '`' + '`' + '`';
 
-  // 1. Primary XML tag extraction (<file path="...">...</file>)
   const xmlRegex = /<file\s+path=["']([^"']+)["']\s*>([\s\S]*?)<\/file>/gi;
   let match;
   while ((match = xmlRegex.exec(cleaned)) !== null) {
@@ -195,7 +194,6 @@ function extractFilesFromOutput(rawText) {
     if (content) files[fp] = content;
   }
 
-  // Detect unclosed <file path="..."> truncation
   const openTagMatches = [...cleaned.matchAll(/<file\s+path=["']([^"']+)["']\s*>/gi)];
   if (openTagMatches.length > 0) {
     const lastOpen = openTagMatches[openTagMatches.length - 1];
@@ -208,7 +206,6 @@ function extractFilesFromOutput(rawText) {
   }
   if (Object.keys(files).length > 0) return files;
 
-  // 2. Fallback: Named fenced code blocks
   const namedBlockRegex = /(?:^|\n)[^\n`]*?\b([a-zA-Z0-9_./-]+\.(?:html|css|js|mjs|json|svg))\b[^\n`]*\n+```[a-zA-Z]*\s*\n([\s\S]*?)```/gi;
   while ((match = namedBlockRegex.exec(cleaned)) !== null) {
     const fp = match[1].trim();
@@ -234,7 +231,6 @@ function extractFilesFromOutput(rawText) {
   }
   if (Object.keys(files).length > 0 || files.__truncatedFile) return files;
 
-  // 3. Fallback: Generic language blocks
   const langMap = { html: 'index.html', css: 'style.css', js: 'app.js', javascript: 'app.js', json: 'data.json', svg: 'graphic.svg' };
   const genericBlockRegex = /```(html|css|javascript|js|json|svg)\s*\n([\s\S]*?)```/gi;
   while ((match = genericBlockRegex.exec(cleaned)) !== null) {
@@ -446,6 +442,77 @@ STRICT OWNERSHIP RULE: Output ONLY "app.js"${shouldModifyData ? ' and "data.json
     merged.__truncatedFile = uiFiles.__truncatedFile || jsFiles.__truncatedFile;
   }
   return merged;
+}
+
+async function runVisualQaCheck(screenshotPath) {
+  if (!fs.existsSync(screenshotPath)) return;
+  console.log('👁️ [Visual QA] Inspecting mobile screenshot with Nemotron 3.5 Super VL...');
+
+  const base64Image = fs.readFileSync(screenshotPath).toString('base64');
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(new Error('Visual QA timed out')), 25000);
+
+  try {
+    const response = await fetch(`${NVIDIA_BASE}/chat/completions`, {
+      method: 'POST',
+      signal: controller.signal,
+      headers: {
+        'Authorization': `Bearer ${apiKey}`,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        model: SUPER_MODEL,
+        messages: [
+          {
+            role: 'user',
+            content: [
+              {
+                type: 'text',
+                text: `You are a strict mobile UI QA inspector reviewing a 390x844 iPhone screenshot of an app built for: "${title}".
+Check ONLY for severe visual defects:
+1. Empty/blank content area where cards/feed/game should appear, or a stuck loading spinner/button (like "מסנכרן..." or "Loading..." with no content).
+2. Severely squished/vertical single-word-per-line text columns, overlapping elements, or raw HTML/code tags visible on screen.
+3. Completely unstyled broken layout.
+
+If the UI looks populated, readable, and properly laid out, reply with EXACTLY: PASS
+If there is a severe visual defect, reply with: FAIL: <concise 1-sentence description of what is broken visually>`
+              },
+              {
+                type: 'image_url',
+                image_url: {
+                  url: `data:image/png;base64,${base64Image}`
+                }
+              }
+            ]
+          }
+        ],
+        temperature: 0.1,
+        max_tokens: 200,
+        stream: false,
+        chat_template_kwargs: { enable_thinking: false }
+      })
+    });
+
+    clearTimeout(timeout);
+    if (!response.ok) {
+      console.log(`⚠️ [Visual QA] Skipped (HTTP ${response.status})`);
+      return;
+    }
+
+    const data = await response.json();
+    const verdict = (data.choices?.[0]?.message?.content || '')
+      .replace(/<think>[\s\S]*?<\/think>/gi, '')
+      .trim();
+
+    console.log(`👁️ [Visual QA] Verdict: ${verdict}`);
+    if (/^FAIL\b/i.test(verdict)) {
+      throw new Error(`Visual QA Bug (${verdict})`);
+    }
+  } catch (err) {
+    clearTimeout(timeout);
+    if (err.message.startsWith('Visual QA Bug')) throw err;
+    console.log(`⚠️ [Visual QA] Non-blocking warning: ${err.message}`);
+  }
 }
 
 function startLocalServer(port = 4173) {
@@ -689,6 +756,13 @@ async function verifyAllScreensAndButtons() {
         await checkLayoutAndErrors(`branch "${entryInfo.text}" -> "${targetInfo.text}"`);
       }
     }
+
+    // Capture full mobile screenshot of the main view and run Vision QA
+    await page.goto(LOCAL_BASE, { waitUntil: 'domcontentloaded' });
+    await page.waitForTimeout(600);
+    await page.screenshot({ path: 'preview.png', fullPage: false });
+    console.log('📸 Captured mobile preview screenshot (preview.png)');
+    await runVisualQaCheck('preview.png');
   } finally {
     await browser.close();
     server.close();
@@ -737,7 +811,7 @@ for (let attempt = 1; attempt <= maxAttempts; attempt++) {
   try {
     if (truncatedFile) throw new Error(`File "${truncatedFile}" was truncated due to output token limit.`);
     await verifyAllScreensAndButtons();
-    console.log("✅ Fast E2E iPhone portrait verification passed!");
+    console.log("✅ Fast E2E iPhone portrait & Visual QA verification passed!");
     success = true;
     break;
   } catch (err) {
@@ -752,7 +826,7 @@ for (let attempt = 1; attempt <= maxAttempts; attempt++) {
           .filter(([f]) => !(f === 'data.json' && !shouldModifyData))
           .map(([f, c]) => `<file path="${f}">\n${c}\n</file>`)
           .join('\n\n');
-        currentPrompt = `Browser test failed with:\n${err.message}\n\nCurrent files:\n${latestFiles}\n\nFix this bug and output the COMPLETE, FULL content (never placeholders or comments like "rest of code") of ONLY the file(s) you modified inside <file path="filename">...</file> tags.`;
+        currentPrompt = `Browser/Visual QA test failed with:\n${err.message}\n\nCurrent files:\n${latestFiles}\n\nFix this bug and output the COMPLETE, FULL content (never placeholders or comments like "rest of code") of ONLY the file(s) you modified inside <file path="filename">...</file> tags.`;
       }
     }
   }

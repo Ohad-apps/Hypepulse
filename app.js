@@ -1,9 +1,20 @@
+const CURATED_POLYMARKET = [
+  { id: `pm-cur-1`, source: `Polymarket`, titleEn: `Will the Fed cut rates in September 2024?`, titleHe: `האם הפד יוריד ריבית בספטמבר 2024?`, score: 91, metric: `64% הסתברות • $480K מחזור`, summaryHe: `סוחרים מעריכים סיכוי גבוה להורדת ריבית הפדרל ריזרב בחודש הקרוב על רקע נתוני אינפלציה מתונים יותר.`, summaryEn: `Traders pricing in a high probability of a Fed rate cut next month amid softer inflation data.`, url: `https://polymarket.com/market/fed-rates-september-2024`, intensity: `סערה` },
+  { id: `pm-cur-2`, source: `Polymarket`, titleEn: `Will Bitcoin hit $100K before end of 2024?`, titleHe: `האם ביטקוין יגיע ל-100K דולר עד סוף 2024?`, score: 88, metric: `71% הסתברות • $1.2M מחזור`, summaryHe: `שוק הקריפטו מהמר על פריצת רף מאה אלף הדולר לביטקוין לפני סוף השנה האזרחית.`, summaryEn: `Crypto market betting on Bitcoin breaking the $100K threshold before year-end.`, url: `https://polymarket.com/market/bitcoin-100k-2024`, intensity: `סערה` },
+  { id: `pm-cur-3`, source: `Polymarket`, titleEn: `GPT-5 release before 2025?`, titleHe: `האם GPT-5 ישוחרר לפני 2025?`, score: 85, metric: `58% הסתברות • $310K מחזור`, summaryHe: `משקיעים בודקים האם OpenAI תשחרר את המודל הבא בסדרת GPT לפני תחילת השנה הבאה.`, summaryEn: `Investors checking if OpenAI will release the next GPT model before next year.`, url: `https://polymarket.com/market/gpt-5-release-2024`, intensity: `סערה` },
+  { id: `pm-cur-4`, source: `Polymarket`, titleEn: `SpaceX Starship orbital flight success 2024`, titleHe: `הצלחת טיסה מסלולית של Starship ב-2024`, score: 82, metric: `66% הסתברות • $220K מחזור`, summaryHe: `שוק חיזוי על הצלחת טיסת המבחן המסלולית הבאה של כוכב הלכת של ספייס אקס.`, summaryEn: `Prediction market on the success of SpaceX Starship's next orbital test flight.`, url: `https://polymarket.com/market/starship-orbital-2024`, intensity: `עולה` },
+  { id: `pm-cur-5`, source: `Polymarket`, titleEn: `US TikTok ban in 2024`, titleHe: `האם טיקטוק ייאסר בארה״ב ב-2024?`, score: 76, metric: `44% הסתברות • $190K מחזור`, summaryHe: `רגולטורים בארה״ב בוחנים איסור על אפליקציית טיקטוק מסיבות ביטחון לאומי.`, summaryEn: `US regulators examining a TikTok ban over national security concerns.`, url: `https://polymarket.com/market/tiktok-ban-2024`, intensity: `עולה` },
+  { id: `pm-cur-6`, source: `Polymarket`, titleEn: `Ethereum ETF approval 2024`, titleHe: `האם קרן סל את׳ריום תאושר ב-2024?`, score: 74, metric: `51% הסתברות • $270K מחזור`, summaryHe: `משקיעים עוקבים אחר החלטת ה-SEC בנוגע לאישור קרן סל spot לאת׳ריום בארצות הברית.`, summaryEn: `Investors tracking the SEC decision on spot Ethereum ETF approval in the US.`, url: `https://polymarket.com/market/ethereum-etf-2024`, intensity: `יציב` }
+];
+
+const WIKIPEDIA_BLOCKLIST = [`.xxx`, `xxx`, `porn`, `sex`, `xhamster`, `xvideos`, `xnxx`, `onlyfans`, `chaturbate`, `brazzers`, `redtube`, `youporn`];
+
 const BASELINE_TRENDS = [
   { id: `w-1`, source: `Wikipedia`, titleEn: `Artificial intelligence`, titleHe: `בינה מלאכותית`, score: 94, metric: `1.2M צפיות`, summaryHe: `התעניינות עולמית חסרת תקדים במודלי שפה גדולים וכלים יוצרי תוכן.`, summaryEn: `Unprecedented global interest in large language models and generative AI tools.`, url: `https://en.wikipedia.org/wiki/Artificial_intelligence`, intensity: `סערה` },
   { id: `w-2`, source: `Wikipedia`, titleEn: `2024 Summer Olympics`, titleHe: `אולימפיאדת קיץ 2024`, score: 89, metric: `980K צפיות`, summaryHe: `משחקי פריז מושכים תשומת לב עולמית עם שיאים חדשים וסיפורים מרגשים.`, summaryEn: `Paris Games draw worldwide attention with new records and inspiring stories.`, url: `https://en.wikipedia.org/wiki/2024_Summer_Olympics`, intensity: `סערה` },
   { id: `hn-1`, source: `Hacker News`, titleEn: `A new open-source AI model beats GPT-4`, titleHe: `מודל קוד פתוח חדש גובר על GPT-4`, score: 87, metric: `710 נק׳`, summaryHe: `קהילת המפתחים סוערת סביב מודל פתוח שמשתווה למובילים בתעשייה.`, summaryEn: `Developer community buzzing over an open model rivaling industry leaders.`, url: `https://news.ycombinator.com/item?id=123456`, intensity: `סערה` },
   { id: `hn-2`, source: `Hacker News`, titleEn: `Browser engine written in Rust`, titleHe: `מנוע דפדפן שנכתב ב-Rust`, score: 76, metric: `540 נק׳`, summaryHe: `פרויקט חדש מציג מנוע render מהיר ובטוח לזיכרון עבור האינטרנט.`, summaryEn: `New project introduces a fast, memory-safe browser rendering engine.`, url: `https://news.ycombinator.com/item?id=123457`, intensity: `עולה` },
-  { id: `p-1`, source: `Polymarket`, titleEn: `Will Bitcoin hit $100K in 2024?`, titleHe: `האם ביטקוין יגיע ל-100K דולר ב-2024?`, score: 82, metric: `68% סיכוי`, summaryHe: `סוחרים בהימורי קריפטו מהמרים על פריצת מחיר הביטקוין לרף השישה ספרות.`, summaryEn: `Crypto traders betting on Bitcoin breaking the six-figure threshold.`, url: `https://polymarket.com/market/bitcoin-100k`, intensity: `סערה` },
+  { id: `p-1`, source: `Polymarket`, titleEn: `Will Bitcoin hit $100K in 2024?`, titleHe: `האם ביטקוין יגיע ל-100K דולר ב-2024?`, score: 82, metric: `68% סיכוי`, summaryHe: `סוחרים בהימורי קריפטו מהמרים על פריצת מחיר הביטקוין לרף השישה ספרות.`, summaryEn: `Crypto traders betting on Bitcoin breaking the six-figure threshold.`, url: `https://polymarket.com/market/bitcoin-100k`, intensity: `סעורה` },
   { id: `p-2`, source: `Polymarket`, titleEn: `Next US President 2024`, titleHe: `נשיא ארה״ב הבא 2024`, score: 79, metric: `54% סיכוי`, summaryHe: `שוק החיזוי הפוליטי הגדול בעולם רושם נפח מסחר שיא לפני הבחירות.`, summaryEn: `World's largest political prediction market sees record volume before elections.`, url: `https://polymarket.com/market/us-president-2024`, intensity: `עולה` },
   { id: `w-3`, source: `Wikipedia`, titleEn: `Quantum computing`, titleHe: `מחשוב קוונטי`, score: 71, metric: `410K צפיות`, summaryHe: `פריצת דרך בתיקון שגיאות קוונטיות מעוררת עניין מחדש במחקר האקדמי.`, summaryEn: `Breakthrough in quantum error correction renews academic interest.`, url: `https://en.wikipedia.org/wiki/Quantum_computing`, intensity: `עולה` },
   { id: `hn-3`, source: `Hacker News`, titleEn: `Self-hosting LLMs on consumer hardware`, titleHe: `אירוח מודלי שפה על חומרה ביתית`, score: 68, metric: `430 נק׳`, summaryHe: `משתמשים מריצים מודלי שפה גדולים באופן מקומי על כרטיסי מסך רגילים.`, summaryEn: `Users running large language models locally on consumer GPUs.`, url: `https://news.ycombinator.com/item?id=123458`, intensity: `יציב` },
@@ -12,10 +23,10 @@ const BASELINE_TRENDS = [
 ];
 
 const state = {
-  trends: [...BASELINE_TRENDS],
+  trends: [...BASELINE_TRENDS, ...CURATED_POLYMARKET],
   filter: `all`,
   query: ``,
-  starred: new Set(),
+  starred: new Set(JSON.parse(localStorage.getItem(`hypepulse_starred`) || `[]`)),
   cache: JSON.parse(localStorage.getItem(`hypepulse_he_v2`) || `{}`),
   pendingTranslations: new Set()
 };
@@ -80,8 +91,8 @@ function renderFilters() {
   const filters = [
     { label: `הכל`, value: `all` },
     { label: `🔥 סערה (80+)`, value: `hot` },
-    { label: `🌐 ויקיפדיה`, value: `Wikipedia` },
-    { label: `💻 טק ו-HN`, value: `Hacker News` },
+    { label: `🌐 ויקיפדיה ו-HN`, value: `Wikipedia` },
+    { label: `💻 טק`, value: `Hacker News` },
     { label: `📈 שווקי חיזוי`, value: `Polymarket` },
     { label: `⭐ במעקב`, value: `starred` }
   ];
@@ -124,10 +135,34 @@ function renderFeed() {
     const isLead = i === 0 && state.filter === `all` && !state.query;
     feed.insertAdjacentHTML(`beforeend`, cardTemplate(t, isLead));
   });
-  feed.querySelectorAll(`[data-id]`).forEach(el => {
-    el.addEventListener(`pointerdown`, () => openTrend(el.dataset.id));
-    el.addEventListener(`keydown`, e => { if (e.key === `Enter`) openTrend(el.dataset.id); });
-  });
+}
+
+function showToast(message) {
+  let toast = document.getElementById(`hypepulse-toast`);
+  if (!toast) {
+    toast = document.createElement(`div`);
+    toast.id = `hypepulse-toast`;
+    Object.assign(toast.style, {
+      position: `fixed`,
+      bottom: `20px`,
+      left: `50%`,
+      transform: `translateX(-50%)`,
+      background: `#0f172a`,
+      border: `1px solid #334155`,
+      color: `#f8fafc`,
+      padding: `8px 14px`,
+      borderRadius: `8px`,
+      fontSize: `13px`,
+      zIndex: `2000`,
+      pointerEvents: `none`,
+      opacity: `0`,
+      transition: `opacity 0.2s`
+    });
+    document.body.appendChild(toast);
+  }
+  toast.textContent = message;
+  toast.style.opacity = `1`;
+  setTimeout(() => { toast.style.opacity = `0`; }, 1800);
 }
 
 function closeModal() {
@@ -142,7 +177,15 @@ function openTrend(id) {
   const body = els.modalBody;
   const topbar = els.modalTopbar;
   if (!modal || !body || !topbar) return;
-  topbar.innerHTML = `<div>→ חזרה</div><div class="star-btn">${state.starred.has(t.id) ? `⭐ במעקב` : `⭐ עקוב`}</div><div>📤 שתף</div>`;
+
+  const isStarred = state.starred.has(t.id);
+
+  topbar.innerHTML = `
+    <button id="modal-back">→ חזרה</button>
+    <button id="modal-star">${isStarred ? `⭐ במעקב` : `⭐ עקוב`}</button>
+    <button id="modal-share">📤 שתף</button>
+  `;
+
   body.innerHTML = `
     <div style="padding:16px">
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
@@ -157,21 +200,43 @@ function openTrend(id) {
         <div style="background:#1e293b;padding:10px;border-radius:8px"><div style="font-size:11px;opacity:.6">סטטוס מגמה</div><div style="font-weight:600">${labelFor(t.score)}</div></div>
       </div>
       <div dir="rtl" style="line-height:1.6;margin-bottom:16px">${esc(t.summaryHe)}</div>
-      <a href="${esc(t.url)}" target="_blank" rel="noopener" style="display:inline-block;background:#ef4444;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px">🔗 פתח במקור</a>
+      <a href="${esc(t.url)}" target="_blank" rel="noopener noreferrer" style="display:inline-block;background:#ef4444;color:#fff;padding:10px 16px;border-radius:8px;text-decoration:none;font-weight:600;font-size:14px">🔗 פתח במקור</a>
     </div>
   `;
+
   modal.style.display = `flex`;
-  const btns = topbar.querySelectorAll(`div`);
-  btns[0]?.addEventListener(`pointerdown`, closeModal, { once: true });
-  btns[1]?.addEventListener(`pointerdown`, () => {
-    if (state.starred.has(t.id)) state.starred.delete(t.id);
-    else state.starred.add(t.id);
-    btns[1].textContent = state.starred.has(t.id) ? `⭐ במעקב` : `⭐ עקוב`;
+
+  const backBtn = topbar.querySelector(`#modal-back`);
+  const starBtn = topbar.querySelector(`#modal-star`);
+  const shareBtn = topbar.querySelector(`#modal-share`);
+
+  backBtn?.addEventListener(`pointerdown`, closeModal, { once: true });
+
+  starBtn?.addEventListener(`pointerdown`, () => {
+    if (state.starred.has(t.id)) {
+      state.starred.delete(t.id);
+      starBtn.textContent = `⭐ עקוב`;
+    } else {
+      state.starred.add(t.id);
+      starBtn.textContent = `⭐ במעקב`;
+    }
+    localStorage.setItem(`hypepulse_starred`, JSON.stringify([...state.starred]));
     renderFilters();
     scheduleRender();
   });
-  btns[2]?.addEventListener(`pointerdown`, () => {
-    if (navigator.share) navigator.share({ title: t.titleHe, text: t.summaryHe, url: t.url });
+
+  shareBtn?.addEventListener(`pointerdown`, async () => {
+    const shareData = { title: t.titleHe, text: `${t.titleHe} — ${t.summaryHe}`, url: t.url };
+    try {
+      if (navigator.share) {
+        await navigator.share(shareData);
+      } else {
+        await navigator.clipboard.writeText(`${t.titleHe}\n${t.summaryHe}\n${t.url}`);
+        showToast(`הועתק ללוח`);
+      }
+    } catch (e) {
+      showToast(`שגיאה בשיתוף`);
+    }
   });
 }
 
@@ -198,7 +263,7 @@ function setupRefresh() {
   btn.addEventListener(`pointerdown`, syncAllSources);
 }
 
-function fetchWithTimeout(url, ms = 3500) {
+function fetchWithTimeout(url, ms = 2500) {
   const ctrl = new AbortController();
   const t = setTimeout(() => ctrl.abort(), ms);
   return fetch(url, { signal: ctrl.signal, headers: { Accept: `application/json` } }).then(r => {
@@ -209,6 +274,12 @@ function fetchWithTimeout(url, ms = 3500) {
     clearTimeout(t);
     throw err;
   });
+}
+
+function isWikipediaNoise(title) {
+  const lower = title.toLowerCase();
+  if (lower.startsWith(`.`)) return true;
+  return WIKIPEDIA_BLOCKLIST.some(b => lower.includes(b));
 }
 
 async function translateText(text) {
@@ -249,7 +320,7 @@ async function fetchWikipedia() {
   const data = await fetchWithTimeout(url);
   const items = (data.items || [])[0]?.articles || [];
   const banned = [`Main_Page`, `Special:`, `Wikipedia:`, `File:`, `Portal:`, `index.php`];
-  const filtered = items.filter(a => !banned.some(b => a.article.startsWith(b))).slice(0, 12);
+  const filtered = items.filter(a => !banned.some(b => a.article.startsWith(b)) && !isWikipediaNoise(a.article)).slice(0, 12);
   const trends = filtered.map(a => ({
     id: `wiki-${a.article}`,
     source: `Wikipedia`,
@@ -315,7 +386,9 @@ async function fetchPolymarket() {
     });
     if (trends.length >= 8) break;
   }
-  state.trends = state.trends.filter(t => t.source !== `Polymarket`).concat(trends);
+  if (trends.length > 0) {
+    state.trends = state.trends.filter(t => t.source !== `Polymarket` && !t.id.startsWith(`pm-cur-`)).concat(trends, CURATED_POLYMARKET);
+  }
   scheduleRender();
   renderAttentionBar();
   translatePending();
@@ -333,11 +406,21 @@ async function syncAllSources() {
 }
 
 document.addEventListener(`DOMContentLoaded`, () => {
-  state.trends = [...BASELINE_TRENDS];
   renderMasthead();
   renderAttentionBar();
   renderFeed();
   setupFilters();
   setupRefresh();
+
+  els.hypeFeed.addEventListener(`pointerdown`, e => {
+    const card = e.target.closest(`[data-id]`);
+    if (card) openTrend(card.dataset.id);
+  });
+  els.hypeFeed.addEventListener(`keydown`, e => {
+    if (e.key !== `Enter`) return;
+    const card = e.target.closest(`[data-id]`);
+    if (card) openTrend(card.dataset.id);
+  });
+
   syncAllSources();
 });

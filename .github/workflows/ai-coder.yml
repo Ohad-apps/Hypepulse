@@ -85,8 +85,9 @@ jobs:
         run: |
           git config user.name "AI Coder Bot"
           git config user.email "bot@users.noreply.github.com"
-          rm -rf node_modules package.json package-lock.json build-log.md
+          rm -rf node_modules package.json package-lock.json
           git add -A
+          git reset -- build-log.md 2>/dev/null || true
           if git diff --staged --quiet; then
             echo "changed=false" >> $GITHUB_OUTPUT
           else
@@ -109,6 +110,7 @@ jobs:
         uses: actions/upload-pages-artifact@v3
         with:
           path: '_site'
+          retention-days: 1
 
       - name: Deploy to GitHub Pages
         id: deployment
@@ -141,7 +143,7 @@ jobs:
                 body
               });
             } else if (jobStatus !== 'skipped') {
-              const runUrl = `[https://github.com/$](https://github.com/$){rawRepo}/actions/runs/${context.runId}`;
+              const runUrl = `https://github.com/${rawRepo}/actions/runs/${context.runId}`;
               await github.rest.issues.createComment({
                 owner: context.repo.owner,
                 repo: context.repo.repo,

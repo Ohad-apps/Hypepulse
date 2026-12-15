@@ -1,207 +1,221 @@
-const API = {
-  wiki: (d) => `https://wikimedia.org/api/rest_v1/metrics/pageviews/top/en.wikipedia/all-access/${d}`,
-  hnTop: 'https://hacker-news.firebaseio.com/v0/topstories.json',
-  hnItem: (id) => `https://hacker-news.firebaseio.com/v0/item/${id}.json`,
-  poly: 'https://gamma-api.polymarket.com/markets?active=true&closed=false&limit=20&order=volume24hr&ascending=false',
-  trans: (q) => `https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=he&dt=t&q=${encodeURIComponent(q)}`
-};
-const TIMEOUT = 5000;
+const CACHE_KEY = 'hypepulse_he_v1';
+const TIMEOUT_MS = 3500;
 const NOISE = ['Main_Page','Special:','Wikipedia:','Portal:','File:','index.php','XHamster'];
-const $ = (id) => document.getElementById(id);
-const state = { items: [], trans: {}, filter: 'הכל', q: '', active: null, renderId: 0 };
+let items = [];
+let transCache = {};
 
-function timeoutFetch(url, ms = TIMEOUT) {
-  return Promise.race([fetch(url), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
-}
-async function fetchJson(url) {
-  const r = await timeoutFetch(url);
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return r.json();
-}
-function fmt(n) {
-  if (n >= 1e6) return (n / 1e6).toFixed(1) + 'M';
-  if (n >= 1e3) return (n / 1e3).toFixed(1) + 'K';
-  return Math.round(n).toString();
-}
-function scoreClass(s) { return s >= 80 ? 'סערה' : s >= 55 ? 'במגמת עלייה' : 'יציב'; }
-function esc(t) { return String(t).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":"&#39;"}[c])); }
-function loadTrans() { try { const raw = localStorage.getItem('hypepulse_he_v1'); if (raw) state.trans = JSON.parse(raw); } catch (e) {} }
-function saveTrans() { try { localStorage.setItem('hypepulse_he_v1', JSON.stringify(state.trans)); } catch (e) {} }
-async function translate(text) {
-  if (!text) return text;
-  if (state.trans[text]) return state.trans[text];
-  try {
-    const r = await timeoutFetch(API.trans(text));
-    const j = await r.json();
-    const he = j[0][0][0] || text;
-    state.trans[text] = he;
-    saveTrans();
-    return he;
-  } catch (e) { return text; }
-}
-async function fetchWikipedia() {
-  const d = new Date(); d.setUTCDate(d.getUTCDate() - 1);
-  const url = API.wiki(`${d.getUTCFullYear()}/${String(d.getUTCMonth()+1).padStart(2,'0')}/${String(d.getUTCDate()).padStart(2,'0')}`);
-  const data = await fetchJson(url);
-  const items = [];
-  for (const entry of (data.items || [])) {
-    for (const p of (entry.articles || [])) {
-      if (NOISE.some(n => p.article.includes(n))) continue;
-      items.push({ source: 'Wikipedia', titleEn: p.article.replace(/_/g, ' '), views: p.views || 0, rank: p.rank || 0, url: `https://en.wikipedia.org/wiki/${encodeURIComponent(p.article)}`, type: 'wiki' });
-      if (items.length >= 15) break;
-    }
-    if (items.length >= 15) break;
-  }
-  return items.map((it, i) => ({ ...it, score: Math.min(98, Math.max(50, Math.round(98 - i * 2 + Math.min(10, Math.log10(it.views + 1) * 3)))) }));
-}
-async function fetchHackerNews() {
-  const ids = await fetchJson(API.hnTop);
-  const items = [];
-  for (const id of ids.slice(0, 12)) {
-    try {
-      const it = await fetchJson(API.hnItem(id));
-      if (!it || !it.title) continue;
-      items.push({ source: 'Hacker News', titleEn: it.title, score: it.score || 0, descendants: it.descendants || 0, url: it.url || `https://news.ycombinator.com/item?id=${id}`, type: 'hn' });
-    } catch (e) {}
-  }
-  return items.map(it => ({ ...it, score: Math.min(95, Math.max(45, Math.round(45 + Math.min(50, ((it.score || 0) + (it.descendants || 0) * 1.5) / 4)))) }));
-}
-async function fetchPolymarket() {
-  const data = await fetchJson(API.poly);
-  return data.map(m => {
-    let price = 50;
-    try { const p = JSON.parse(m.outcomePrices || '[]')[0]; if (p != null) { price = p <= 1 ? p * 100 : p; price = Math.min(99, Math.max(1, Math.round(price))); } } catch (e) {}
-    const vol = m.volume24hr || 0;
-    return { source: 'Polymarket', titleEn: m.question || m.title || 'Market', price, volume: vol, url: m.url || `https://polymarket.com/market/${m.id}`, type: 'poly', score: Math.min(96, Math.max(45, Math.round(45 + Math.min(50, Math.log10(vol + 1) * 12 + Math.abs(price - 50) / 2)))) };
+function $(id){return document.getElementById(id);}
+
+function timeoutMs(ms){return new Promise((_,rej)=>setTimeout(()=>rej(new Error('timeout')),ms));}
+
+function fetchJson(url,ms=TIMEOUT_MS){
+  return Promise.race([fetch(url),timeoutMs(ms)]).then(r=>{
+    if(!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json();
   });
 }
-function applyCrossBoost(items) {
-  const bySource = {};
-  for (const it of items) {
-    const words = (it.titleEn + ' ' + (it.titleHe || '')).toLowerCase().split(/\W+/).filter(w => w.length > 4);
-    for (const w of words) { if (!bySource[w]) bySource[w] = new Set(); bySource[w].add(it.source); }
-  }
-  const boostWords = new Set();
-  for (const [w, sources] of Object.entries(bySource)) if (sources.size >= 2) boostWords.add(w);
-  for (const it of items) {
-    const words = (it.titleEn + ' ' + (it.titleHe || '')).toLowerCase().split(/\W+/).filter(w => w.length > 4);
-    if (words.some(w => boostWords.has(w))) { it.score = Math.min(100, it.score + 15); it.boost = true; }
-  }
-  return items;
+
+function wikiDate(){
+  const d=new Date(Date.now()-2*86400000);
+  return `${d.getUTCFullYear()}/${String(d.getUTCMonth()+1).padStart(2,'0')}/${String(d.getUTCDate()).padStart(2,'0')}`;
 }
-function openModal(uid) {
-  const it = state.items.find(i => i.uid === uid);
-  if (!it) return;
-  state.active = it;
-  const modal = document.createElement('div');
-  modal.id = 'trend-modal';
-  modal.style.display = 'flex';
-  modal.innerHTML = `
-    <div class="modal-topbar">
-      <button id="close-modal-btn">→ חזרה לבורסה</button>
-      <button id="watch-btn">${it.watched ? '✓ במעקב' : '⭐ עקוב'}</button>
-      <button id="share-btn">📤 שתף</button>
-    </div>
-    <div class="modal-body">
-      <div class="score">הייפ סקור: <strong>${it.score}/100</strong> <span>${scoreClass(it.score)}</span></div>
-      <div class="headline" dir="rtl">${esc(it.titleHe || it.titleEn)}</div>
-      <div class="sub" dir="ltr">${esc(it.titleEn)}</div>
-      <div class="metrics">
-        <div>${esc(it.source)}</div>
-        <div>${it.views ? fmt(it.views) + ' צפיות' : it.descendants ? fmt(it.descendants) + ' תגובות' : it.price + '% • $' + fmt(it.volume)}</div>
-        <div>${it.boost ? 'הצלבת מקורות פעילה' : 'מקור יחיד'}</div>
-      </div>
-      <div class="summary">סיכום בינה מלאכותית: נרשמת עלייה חריגה בתשומת הלב לנושא זה ברחבי הרשת. המקורות מצביעים על התעניינות גוברת בזמן אמת עם מדדי מעורבות גבוהים מהממוצע.</div>
-      <a href="${esc(it.url)}" target="_blank" rel="noopener" class="open-btn">🔗 פתח במקור</a>
-    </div>
-  `;
-  document.body.appendChild(modal);
-  $('close-modal-btn').onclick = () => { modal.remove(); state.active = null; };
-  $('watch-btn').onclick = () => { it.watched = !it.watched; openModal(uid); };
-  $('share-btn').onclick = () => {
-    if (navigator.share) navigator.share({ title: it.titleHe, url: it.url }).catch(() => {});
-    else navigator.clipboard.writeText(it.url).catch(() => {});
-  };
+
+function fmtViews(n){
+  if(n>=1000000) return `${(n/1000000).toFixed(1)}M`;
+  if(n>=1000) return `${(n/1000).toFixed(0)}K`;
+  return String(n);
 }
-function attachCardEvents() {
-  document.querySelectorAll('.hype-card, .lead-surge-card').forEach(card => {
-    card.onpointerup = card.ontouchend = (e) => { e.preventDefault(); openModal(card.getAttribute('data-uid')); };
+
+async function fetchWikipedia(){
+  const data=await fetchJson(`https://wikimedia.org/api/rest_v1/metrics/pageviews/top/en.wikipedia/all-access/${wikiDate()}`);
+  const arts=((data.items||[])[0]?.articles||[]).filter(a=>!NOISE.some(n=>a.article.includes(n))).slice(0,15);
+  return arts.map((a,i)=>({
+    id:`wiki-${a.article}`,
+    source:'Wikipedia',
+    titleEn:a.article.replace(/_/g,' '),
+    score:Math.min(98,Math.max(50,98-i*3+Math.min(10,Math.floor(Math.log10(a.views+1)*2)))),
+    metrics:`${fmtViews(a.views)} צפיות ב-24ש׳`,
+    url:`https://en.wikipedia.org/wiki/${encodeURIComponent(a.article)}`
+  }));
+}
+
+async function fetchHN(){
+  const ids=await fetchJson('https://hacker-news.firebaseio.com/v0/topstories.json');
+  const settled=await Promise.allSettled(ids.slice(0,12).map(id=>fetchJson(`https://hacker-news.firebaseio.com/v0/item/${id}.json`)));
+  return settled
+    .filter(r=>r.status==='fulfilled'&&r.value&&r.value.title)
+    .map(r=>{
+      const s=r.value;
+      const raw=(s.score||0)+(s.descendants||0)*1.5;
+      return {
+        id:`hn-${s.id}`,
+        source:'Hacker News',
+        titleEn:s.title,
+        score:Math.min(95,Math.max(45,45+Math.floor(Math.log10(raw+1)*12))),
+        metrics:`${s.score||0} נקודות • ${s.descendants||0} תגובות`,
+        url:s.url||`https://news.ycombinator.com/item?id=${s.id}`
+      };
+    });
+}
+
+async function fetchPolymarket(){
+  const data=await fetchJson('https://gamma-api.polymarket.com/markets?active=true&closed=false&limit=20&order=volume24hr&ascending=false');
+  return data
+    .filter(m=>{
+      try{
+        const p=JSON.parse(m.outcomePrices||'[]').map(Number);
+        if(!p.length) return false;
+        const mx=Math.max(...p);
+        return mx>0.03&&mx<0.97;
+      }catch(e){return false;}
+    })
+    .slice(0,12)
+    .map(m=>{
+      try{
+        const p=JSON.parse(m.outcomePrices||'[]').map(Number);
+        const mx=Math.max(...p);
+        const prob=Math.min(99,Math.max(1,Math.round(mx*100)));
+        const vol=Number(m.volume24hr||0);
+        return {
+          id:`pm-${m.id}`,
+          source:'Polymarket',
+          titleEn:m.question,
+          score:Math.min(96,Math.max(45,45+Math.floor(Math.log10(vol+1)*8+Math.abs(50-prob)*0.4))),
+          metrics:`${prob}% הסתברות • $${(vol/1000).toFixed(0)}K`,
+          url:m.url||`https://polymarket.com/market/${m.id}`
+        };
+      }catch(e){return null;}
+    }).filter(Boolean);
+}
+
+function keywords(title){
+  return (title||'').toLowerCase().split(/[^a-zא-ת0-9]+/).filter(w=>w.length>3);
+}
+
+function applyCrossBoost(list){
+  const map={};
+  list.forEach(it=>{
+    keywords(it.titleEn).forEach(kw=>{
+      if(!map[kw]) map[kw]=new Set();
+      map[kw].add(it.source);
+    });
+  });
+  list.forEach(it=>{
+    const srcs=new Set();
+    keywords(it.titleEn).forEach(kw=>{
+      const s=map[kw];
+      if(s&&s.size>1) s.forEach(x=>srcs.add(x));
+    });
+    if(srcs.size>1){
+      it.score=Math.min(100,it.score+15);
+      it.cross=true;
+    }
   });
 }
-function render() {
-  const feed = $('hype-feed');
-  let filtered = state.items.slice();
-  if (state.filter === '🌐 ויקיפדיה') filtered = filtered.filter(i => i.source === 'Wikipedia');
-  else if (state.filter === '💻 טק ו-HN') filtered = filtered.filter(i => i.source === 'Hacker News');
-  else if (state.filter === '📈 שווקי חיזוי') filtered = filtered.filter(i => i.source === 'Polymarket');
-  else if (state.filter === '⭐ במעקב') filtered = filtered.filter(i => i.watched);
-  if (state.q) { const q = state.q.toLowerCase(); filtered = filtered.filter(i => (i.titleHe + ' ' + i.titleEn).toLowerCase().includes(q)); }
-  filtered.sort((a, b) => b.score - a.score);
-  const top = filtered[0];
-  const index = Math.round(filtered.reduce((s, i) => s + i.score, 0) / Math.max(1, filtered.length));
-  $('attention-index-bar').innerHTML = `
-    <div>מדד סערה עולמי: <strong>${index}/100</strong></div>
-    <div class="pill">${top ? esc(top.titleHe || top.titleEn) : '—'}</div>
-    <div>עדכון אחרון: ${new Date().toLocaleTimeString('he-IL', { hour: '2-digit', minute: '2-digit' })}</div>
+
+async function translateHe(text){
+  if(!text) return text;
+  if(transCache[text]) return transCache[text];
+  try{
+    const res=await fetchJson(`https://translate.googleapis.com/translate_a/single?client=gtx&sl=en&tl=he&dt=t&q=${encodeURIComponent(text)}`,3000);
+    let he='';
+    for(const part of res[0]) if(part[0]) he+=part[0];
+    transCache[text]=he||text;
+    localStorage.setItem(CACHE_KEY,JSON.stringify(transCache));
+    return transCache[text];
+  }catch(e){
+    return text;
+  }
+}
+
+function scoreColor(s){return s>=80?'#ef4444':s>=55?'#f59e0b':'#22d3ee';}
+
+function renderCard(it,lead){
+  const c=scoreColor(it.score);
+  return `<article class="${lead?'lead-surge-card':'hype-card'}" data-id="${it.id}" data-source="${it.source}">
+  <div class="score-badge" style="background:${c}">${it.score}${it.cross?' ⚡':''}</div>
+  <div class="card-main" dir="rtl">
+    <div class="source-tag">${it.source}</div>
+    <div class="headline" dir="rtl">${it.titleHe||it.titleEn}</div>
+    <div class="subhead" dir="ltr">${it.titleEn}</div>
+    <div class="metrics">${it.metrics||''}</div>
+  </div>
+</article>`;
+}
+
+function renderFeed(list){
+  const feed=$('hype-feed');
+  if(!feed) return;
+  feed.innerHTML='';
+  if(!list.length){feed.innerHTML='<div class="empty">אין נתונים זמינים כרגע</div>';return;}
+  const parts=[renderCard(list[0],true)];
+  list.slice(1).forEach(it=>parts.push(renderCard(it)));
+  feed.innerHTML=parts.join('');
+}
+
+function updateIndex(list){
+  const bar=$('attention-index-bar');
+  if(!bar) return;
+  const avg=list.length?Math.floor(list.reduce((s,i)=>s+i.score,0)/list.length):0;
+  bar.innerHTML=`מדד סערה עולמי: ${avg}/100 • נושא מוביל: ${list[0]?.titleHe||'-'} • עודכן: ${new Date().toLocaleTimeString('he-IL')}`;
+}
+
+function openModal(it){
+  const modal=$('trend-modal');
+  const body=document.querySelector('.modal-body');
+  if(!modal||!body) return;
+  body.innerHTML=`
+    <div class="score-meter">ציון הייפ: ${it.score}</div>
+    <div class="headline" dir="rtl">${it.titleHe||it.titleEn}</div>
+    <div class="subhead" dir="ltr">${it.titleEn}</div>
+    <div class="source-metrics">${it.source} • ${it.metrics||''}</div>
+    <div class="intelligence-summary">תשומת לב עולמית גואה לנושא זה בשל עלייה חדה בצפיות ובשיח ברשתות בזמן אמת.</div>
+    <button class="external-link" onclick="window.open('${it.url}','_blank')">🔗 פתח במקור</button>
   `;
-  feed.innerHTML = '';
-  if (top) {
-    feed.insertAdjacentHTML('beforeend', `
-      <article class="lead-surge-card" data-uid="${top.uid}">
-        <div class="gauge">${top.score}</div>
-        <div class="badges">${esc(top.source)}${top.boost ? ' ⚡ הצלבת מקורות' : ''}</div>
-        <div class="headline" dir="rtl">${esc(top.titleHe || top.titleEn)}</div>
-        <div class="sub" dir="ltr">${esc(top.titleEn)}</div>
-        <div class="metric">${top.views ? fmt(top.views) + ' צפיות ב-24ש׳' : top.volume ? '$' + fmt(top.volume) + ' נפח 24ש׳' : fmt(top.score) + ' נקודות'}</div>
-        <div class="velocity">מהירות תשומת לב 24ש׳: <span>${Math.min(100, top.score)}%</span></div>
-      </article>
-    `);
-  }
-  for (const it of filtered.slice(0, 20)) {
-    if (it === top) continue;
-    feed.insertAdjacentHTML('beforeend', `
-      <article class="hype-card" data-uid="${it.uid}">
-        <div class="score-badge ${scoreClass(it.score)}">${it.score}</div>
-        <div class="card-main">
-          <div class="row"><span class="tag">${esc(it.source)}</span>${it.boost ? '<span class="boost">⚡ הצלבת מקורות</span>' : ''}</div>
-          <div class="headline" dir="rtl">${esc(it.titleHe || it.titleEn)}</div>
-          <div class="sub" dir="ltr">${esc(it.titleEn)}</div>
-          <div class="metric">${it.views ? fmt(it.views) + ' צפיות ב-24ש׳' : it.descendants ? fmt(it.score) + ' נקודות • ' + fmt(it.descendants) + ' תגובות' : it.volume ? it.price + '% הסתברות • $' + fmt(it.volume) : ''}</div>
-        </div>
-      </article>
-    `);
-  }
-  attachCardEvents();
+  modal.style.display='flex';
 }
-async function loadData() {
-  const results = await Promise.allSettled([fetchWikipedia(), fetchHackerNews(), fetchPolymarket()]);
-  const items = [];
-  let idx = 0;
-  for (const res of results) {
-    if (res.status === 'fulfilled') {
-      for (const it of res.value) { it.uid = `${it.source}|${idx++}`; items.push(it); }
-    } else {
-      items.push({ source: 'Fallback', titleEn: 'Trending Topic', titleHe: 'נושא מגמה', score: 70, views: 120000, url: '#', type: 'fallback', uid: `Fallback|${idx++}` });
+
+function closeModal(){
+  const modal=$('trend-modal');
+  if(modal) modal.style.display='none';
+}
+
+function init(){
+  renderFeed([]);
+  $('refresh-btn')?.addEventListener('click',()=>init());
+  $('close-modal-btn')?.addEventListener('click',closeModal);
+  $('share-btn')?.addEventListener('click',()=>{
+    if(navigator.share) navigator.share({title:'HypePulse',text:'בדוק את גל ההתעניינות העולמי',url:location.href});
+  });
+  $('watch-btn')?.addEventListener('click',e=>{
+    const b=e.currentTarget;
+    b.textContent=b.textContent==='⭐ עקוב'?'✅ במעקב':'⭐ עקוב';
+  });
+  $('hype-feed')?.addEventListener('click',e=>{
+    const card=e.target.closest('.hype-card,.lead-surge-card');
+    if(card){
+      const it=items.find(x=>x.id===card.dataset.id);
+      if(it) openModal(it);
     }
-  }
-  for (const it of items) it.titleHe = await translate(it.titleEn);
-  state.items = applyCrossBoost(items);
-  cancelAnimationFrame(state.renderId);
-  state.renderId = requestAnimationFrame(render);
+  });
+  $('search-input')?.addEventListener('input',e=>{
+    const q=e.target.value.toLowerCase();
+    const filtered=items.filter(it=>(it.titleHe+' '+it.titleEn).toLowerCase().includes(q));
+    renderFeed(filtered);
+    updateIndex(filtered);
+  });
+
+  (async()=>{
+    transCache=JSON.parse(localStorage.getItem(CACHE_KEY)||'{}');
+    const results=await Promise.allSettled([fetchWikipedia(),fetchHN(),fetchPolymarket()]);
+    items=[];
+    results.forEach(r=>{if(r.status==='fulfilled') items=items.concat(r.value);});
+    applyCrossBoost(items);
+    items.sort((a,b)=>b.score-a.score);
+    for(const it of items) it.titleHe=await translateHe(it.titleEn);
+    renderFeed(items);
+    updateIndex(items);
+  })();
 }
-function init() {
-  loadTrans();
-  $('refresh-btn').onclick = async () => {
-    const btn = $('refresh-btn');
-    btn.textContent = '↻ מסנכרן...';
-    btn.disabled = true;
-    await loadData();
-    btn.textContent = '↻ סנכרן עכשיו';
-    btn.disabled = false;
-  };
-  $('filter-tabs').onclick = (e) => { if (e.target.tagName === 'BUTTON') { state.filter = e.target.textContent.trim(); render(); } };
-  $('search-input').oninput = (e) => { state.q = e.target.value; render(); };
-  loadData();
-}
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
-else init();
+
+init();

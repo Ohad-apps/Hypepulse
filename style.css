@@ -45,3 +45,6 @@ button { font-family: inherit; cursor: pointer; }
 .modal-body { padding: 16px; overflow-y: auto; flex: 1; }
 
 #trend-modal .modal-topbar button:active { transform: scale(0.985); }
+
+.filter-pill { white-space: nowrap; flex-shrink: 0; }
+.filter-tabs { gap: 8px; }

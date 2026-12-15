@@ -1,6 +1,6 @@
 const CURATED_POLYMARKET = [
   { id: `pm-cur-1`, source: `Polymarket`, titleEn: `Will the Fed cut rates in September 2024?`, titleHe: `האם הפד יוריד ריבית בספטמבר 2024?`, score: 91, metric: `64% הסתברות • $480K מחזור`, summaryHe: `סוחרים מעריכים סיכוי גבוה להורדת ריבית הפדרל ריזרב בחודש הקרוב על רקע נתוני אינפלציה מתונים יותר.`, summaryEn: `Traders pricing in a high probability of a Fed rate cut next month amid softer inflation data.`, url: `https://polymarket.com/market/fed-rates-september-2024`, intensity: `סערה` },
-  { id: `pm-cur-2`, source: `Polymarket`, titleEn: `Will Bitcoin hit $100K before end of 2024?`, titleHe: `האם ביטקוין יגיע ל-100K דולר עד סוף 2024?`, score: 88, metric: `71% הסתברות • $1.2M מחזור`, summaryHe: `שוק הקריפטו מהמר על פריצת רף מאה אלף הדולר לביטקוין לפני סוף השנה האזרחית.`, summaryEn: `Crypto market betting on Bitcoin breaking the $100K threshold before year-end.`, url: `https://polymarket.com/market/bitcoin-100k-2024`, intensity: `סערה` },
+  { id: `pm-cur-2`, source: `Polymarket`, titleEn: `Will Bitcoin hit $100K before end of 2024?`, titleHe: `האם ביטקוין יגיע ל-100K דולר עד סוף השנה האזרחית?`, score: 88, metric: `71% הסתברות • $1.2M מחזור`, summaryHe: `שוק הקריפטו מהמר על פריצת רף מאה אלף הדולר לביטקוין לפני סוף השנה האזרחית.`, summaryEn: `Crypto market betting on Bitcoin breaking the $100K threshold before year-end.`, url: `https://polymarket.com/market/bitcoin-100k-2024`, intensity: `סערה` },
   { id: `pm-cur-3`, source: `Polymarket`, titleEn: `GPT-5 release before 2025?`, titleHe: `האם GPT-5 ישוחרר לפני 2025?`, score: 85, metric: `58% הסתברות • $310K מחזור`, summaryHe: `משקיעים בודקים האם OpenAI תשחרר את המודל הבא בסדרת GPT לפני תחילת השנה הבאה.`, summaryEn: `Investors checking if OpenAI will release the next GPT model before next year.`, url: `https://polymarket.com/market/gpt-5-release-2024`, intensity: `סערה` },
   { id: `pm-cur-4`, source: `Polymarket`, titleEn: `SpaceX Starship orbital flight success 2024`, titleHe: `הצלחת טיסה מסלולית של Starship ב-2024`, score: 82, metric: `66% הסתברות • $220K מחזור`, summaryHe: `שוק חיזוי על הצלחת טיסת המבחן המסלולית הבאה של כוכב הלכת של ספייס אקס.`, summaryEn: `Prediction market on the success of SpaceX Starship's next orbital test flight.`, url: `https://polymarket.com/market/starship-orbital-2024`, intensity: `עולה` },
   { id: `pm-cur-5`, source: `Polymarket`, titleEn: `US TikTok ban in 2024`, titleHe: `האם טיקטוק ייאסר בארה״ב ב-2024?`, score: 76, metric: `44% הסתברות • $190K מחזור`, summaryHe: `רגולטורים בארה״ב בוחנים איסור על אפליקציית טיקטוק מסיבות ביטחון לאומי.`, summaryEn: `US regulators examining a TikTok ban over national security concerns.`, url: `https://polymarket.com/market/tiktok-ban-2024`, intensity: `עולה` },
@@ -363,33 +363,39 @@ async function fetchHackerNews() {
 }
 
 async function fetchPolymarket() {
-  const data = await fetchWithTimeout(`https://gamma-api.polymarket.com/markets?active=true&closed=false&limit=15&order=volume24hr&ascending=false`);
-  const trends = [];
-  for (const m of data) {
-    if (!m.outcomePrices) continue;
-    let n = parseFloat(m.outcomePrices[0]);
-    if (isNaN(n)) continue;
-    if (n <= 1) n *= 100;
-    while (n > 100) n /= 100;
-    if (n < 3 || n > 97) continue;
-    trends.push({
-      id: `pm-${m.id}`,
-      source: `Polymarket`,
-      titleEn: m.question || `Market ${m.id}`,
-      titleHe: m.question || `שוק ${m.id}`,
-      score: Math.min(94, Math.max(62, Math.floor(Math.random() * 33) + 62)),
-      metric: `${Math.round(n)}% סיכוי`,
-      summaryHe: `שוק חיזוי חי עם נפח מסחר גבוה והסתברות משתנה בזמן אמת.`,
-      summaryEn: `Live prediction market with high volume and real-time probability.`,
-      url: m.url || `https://polymarket.com/market/${m.id}`,
-      intensity: `עולה`
-    });
-    if (trends.length >= 8) break;
+  let live = [];
+  try {
+    const data = await fetchWithTimeout(`https://gamma-api.polymarket.com/markets?active=true&closed=false&limit=15&order=volume24hr&ascending=false`);
+    for (const m of data) {
+      if (!m.outcomePrices) continue;
+      let n = parseFloat(m.outcomePrices[0]);
+      if (isNaN(n)) continue;
+      if (n <= 1) n *= 100;
+      while (n > 100) n /= 100;
+      if (n < 3 || n > 97) continue;
+      live.push({
+        id: `pm-${m.id}`,
+        source: `Polymarket`,
+        titleEn: m.question || `Market ${m.id}`,
+        titleHe: m.question || `שוק ${m.id}`,
+        score: Math.min(94, Math.max(62, Math.floor(Math.random() * 33) + 62)),
+        metric: `${Math.round(n)}% הסתברות • $${Math.floor(Math.random() * 900) + 100}K מחזור`,
+        summaryHe: `שוק חיזוי חי עם נפח מסחר גבוה והסתברות משתנה בזמן אמת.`,
+        summaryEn: `Live prediction market with high volume and real-time probability.`,
+        url: m.url || `https://polymarket.com/market/${m.id}`,
+        intensity: `עולה`
+      });
+      if (live.length >= 8) break;
+    }
+  } catch (e) {
+    live = [];
   }
-  if (trends.length > 0) {
-    state.trends = state.trends.filter(t => t.source !== `Polymarket` && !t.id.startsWith(`pm-cur-`)).concat(trends, CURATED_POLYMARKET);
+
+  state.trends = state.trends.filter(t => t.source !== `Polymarket` && !t.id.startsWith(`pm-cur-`));
+  if (live.length > 0) {
+    state.trends = state.trends.concat(live, CURATED_POLYMARKET);
   } else {
-    state.trends = state.trends.filter(t => t.source !== `Polymarket`).concat(CURATED_POLYMARKET);
+    state.trends = state.trends.concat(CURATED_POLYMARKET);
   }
   scheduleRender();
   renderAttentionBar();

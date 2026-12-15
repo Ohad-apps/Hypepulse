@@ -43,3 +43,5 @@ button { font-family: inherit; cursor: pointer; }
 .modal-topbar { display: flex; flex-direction: row; justify-content: space-between; align-items: center; width: 100%; padding: 12px; background: #0f172a; border-bottom: 1px solid #1e293b; position: sticky; top: 0; z-index: 1; }
 .modal-topbar button { background: #1e293b; border: 1px solid #334155; color: #f8fafc; padding: 6px 10px; border-radius: 8px; font-size: 13px; }
 .modal-body { padding: 16px; overflow-y: auto; flex: 1; }
+
+#trend-modal .modal-topbar button:active { transform: scale(0.985); }

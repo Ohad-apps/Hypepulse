@@ -14,7 +14,7 @@ const BASELINE_TRENDS = [
   { id: `w-2`, source: `Wikipedia`, titleEn: `2024 Summer Olympics`, titleHe: `אולימפיאדת קיץ 2024`, score: 89, metric: `980K צפיות`, summaryHe: `משחקי פריז מושכים תשומת לב עולמית עם שיאים חדשים וסיפורים מרגשים.`, summaryEn: `Paris Games draw worldwide attention with new records and inspiring stories.`, url: `https://en.wikipedia.org/wiki/2024_Summer_Olympics`, intensity: `סערה` },
   { id: `hn-1`, source: `Hacker News`, titleEn: `A new open-source AI model beats GPT-4`, titleHe: `מודל קוד פתוח חדש גובר על GPT-4`, score: 87, metric: `710 נק׳`, summaryHe: `קהילת המפתחים סוערת סביב מודל פתוח שמשתווה למובילים בתעשייה.`, summaryEn: `Developer community buzzing over an open model rivaling industry leaders.`, url: `https://news.ycombinator.com/item?id=123456`, intensity: `סערה` },
   { id: `hn-2`, source: `Hacker News`, titleEn: `Browser engine written in Rust`, titleHe: `מנוע דפדפן שנכתב ב-Rust`, score: 76, metric: `540 נק׳`, summaryHe: `פרויקט חדש מציג מנוע render מהיר ובטוח לזיכרון עבור האינטרנט.`, summaryEn: `New project introduces a fast, memory-safe browser rendering engine.`, url: `https://news.ycombinator.com/item?id=123457`, intensity: `עולה` },
-  { id: `p-1`, source: `Polymarket`, titleEn: `Will Bitcoin hit $100K in 2024?`, titleHe: `האם ביטקוין יגיע ל-100K דולר ב-2024?`, score: 82, metric: `68% סיכוי`, summaryHe: `סוחרים בהימורי קריפטו מהמרים על פריצת מחיר הביטקוין לרף השישה ספרות.`, summaryEn: `Crypto traders betting on Bitcoin breaking the six-figure threshold.`, url: `https://polymarket.com/market/bitcoin-100k`, intensity: `סעורה` },
+  { id: `p-1`, source: `Polymarket`, titleEn: `Will Bitcoin hit $100K in 2024?`, titleHe: `האם ביטקוין יגיע ל-100K דולר ב-2024?`, score: 82, metric: `68% סיכוי`, summaryHe: `סוחרים בהימורי קריפטו מהמרים על פריצת מחיר הביטקוין לרף השישה ספרות.`, summaryEn: `Crypto traders betting on Bitcoin breaking the six-figure threshold.`, url: `https://polymarket.com/market/bitcoin-100k`, intensity: `סערה` },
   { id: `p-2`, source: `Polymarket`, titleEn: `Next US President 2024`, titleHe: `נשיא ארה״ב הבא 2024`, score: 79, metric: `54% סיכוי`, summaryHe: `שוק החיזוי הפוליטי הגדול בעולם רושם נפח מסחר שיא לפני הבחירות.`, summaryEn: `World's largest political prediction market sees record volume before elections.`, url: `https://polymarket.com/market/us-president-2024`, intensity: `עולה` },
   { id: `w-3`, source: `Wikipedia`, titleEn: `Quantum computing`, titleHe: `מחשוב קוונטי`, score: 71, metric: `410K צפיות`, summaryHe: `פריצת דרך בתיקון שגיאות קוונטיות מעוררת עניין מחדש במחקר האקדמי.`, summaryEn: `Breakthrough in quantum error correction renews academic interest.`, url: `https://en.wikipedia.org/wiki/Quantum_computing`, intensity: `עולה` },
   { id: `hn-3`, source: `Hacker News`, titleEn: `Self-hosting LLMs on consumer hardware`, titleHe: `אירוח מודלי שפה על חומרה ביתית`, score: 68, metric: `430 נק׳`, summaryHe: `משתמשים מריצים מודלי שפה גדולים באופן מקומי על כרטיסי מסך רגילים.`, summaryEn: `Users running large language models locally on consumer GPUs.`, url: `https://news.ycombinator.com/item?id=123458`, intensity: `יציב` },
@@ -388,6 +388,8 @@ async function fetchPolymarket() {
   }
   if (trends.length > 0) {
     state.trends = state.trends.filter(t => t.source !== `Polymarket` && !t.id.startsWith(`pm-cur-`)).concat(trends, CURATED_POLYMARKET);
+  } else {
+    state.trends = state.trends.filter(t => t.source !== `Polymarket`).concat(CURATED_POLYMARKET);
   }
   scheduleRender();
   renderAttentionBar();

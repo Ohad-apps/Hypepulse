@@ -128,7 +128,7 @@ jobs:
             const sha = context.sha.slice(0, 7);
             const rawRepo = `${context.repo.owner}/${context.repo.repo}`;
             const cleanPageUrl = pageUrl.replace(/\/$/, '');
-const imgUrl = `${cleanPageUrl}/preview.png?t=${Date.now()}`;
+            const imgUrl = `${cleanPageUrl}/preview.png?t=${Date.now()}`;
 
             let logSection = '';
             if (fs.existsSync('build-log.md')) {

@@ -127,7 +127,8 @@ jobs:
             const jobStatus = '${{ job.status }}';
             const sha = context.sha.slice(0, 7);
             const rawRepo = `${context.repo.owner}/${context.repo.repo}`;
-            const imgUrl = `https://raw.githubusercontent.com/${rawRepo}/main/preview.png?t=${Date.now()}`;
+            const cleanPageUrl = pageUrl.replace(/\/$/, '');
+const imgUrl = `${cleanPageUrl}/preview.png?t=${Date.now()}`;
 
             let logSection = '';
             if (fs.existsSync('build-log.md')) {
